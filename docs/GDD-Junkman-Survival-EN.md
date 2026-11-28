@@ -63,11 +63,11 @@ The dump is a dangerous and bizarre place, full of everyday pests, environmental
 - **Animals & Vermin:** Aggressive seagulls and rats.
 - **Heavy threats:** Mutated excavators.
 - **Environment & Diseases:** Radioactive shrimps, mould and assorted diseases.
-- **Strange characters:** Shady tramps, and drug-taking aliens that look like **the Muppets**.
+- **Strange characters:** Shady tramps, and drug-taking aliens: **flea-like, hairy, colourful creatures** that live in the garbage.
 
 ## 6. Open Questions to Decide Later
 
 - The exact rules for how building on the tarp works in the interface.
 - How the IRL idle works out the result of "the best he could" (e.g. the vehicle's properties, funny mistakes and a logbook).
-- The economy of the junk shop, and how customers and the Muppet aliens value jewellery and inventions.
+- The economy of the junk shop, and how customers and the aliens value jewellery and inventions.
 - The progression of the memory gaps and the role of the fancy-dress costume.
