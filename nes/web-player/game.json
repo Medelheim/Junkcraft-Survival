@@ -1,0 +1,14 @@
+{
+  "id": "my-game",
+  "title": "MY GAME",
+  "rom": "game.nes",
+  "tagline": "Genre · Developer 1989",
+  "players": "1-2",
+  "about": [
+    "First paragraph about the game.",
+    "Second paragraph (optional)."
+  ],
+  "accent": "#c62a1e",
+  "online": true,
+  "twoPlayerKeys": true
+}

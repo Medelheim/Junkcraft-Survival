@@ -1,0 +1,22 @@
+# Cartology online relay on Cloudflare Workers (free plan is enough for playtests).
+#   npx wrangler login
+#   npx wrangler deploy
+# Wrangler prints the address, e.g. https://cartology-relay.<you>.workers.dev
+# The page then uses  wss://cartology-relay.<you>.workers.dev
+name = "cartology-relay"
+main = "src/worker.js"
+compatibility_date = "2025-06-01"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "RoomObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomObject"]
+
+[vars]
+# Optional: only pages from these sites may connect (comma separated; an entry
+# starting with "." matches any subdomain). Empty = any site.
+# Example for itch.io:  ".itch.zone,.itch.io"
+ALLOWED_ORIGINS = ""

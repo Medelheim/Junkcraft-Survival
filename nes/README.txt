@@ -1,4 +1,4 @@
-JUNKYARD SURVIVAL - NES prototype 0.1
+JUNKYARD SURVIVAL - NES prototype 0.2
 =====================================
 
 A first sketch of Junkyard Survival (the Swedish working title is
@@ -15,6 +15,7 @@ You only need Python 3. In this folder, run:
     python3 build.py
 
 That writes junkyard.nes and prints how much of the 32 KB PRG is used.
+It also makes the web page (see THE WEB PAGE below).
 No assembler or other tools to install: tools/asm6502.py is the same small
 6502 assembler as in G-HOST, and build.py runs everything.
 
@@ -29,7 +30,8 @@ config.py    hearts, walking speeds, fuel use, chicken, how much junk you
              customers' mood, their names); the night (hours, hours per
              bucket of chicken, the CAR_PARTS); colours; all the texts
              (title, intro, the three memories, passing out, the ending,
-             the tramp's tips); the sound effects and placeholder music.
+             the tramp's tips); the sound effects and placeholder music;
+             KO_SECONDS (2 players); WEB_PAGE (the texts on the web page).
 world.txt    the six screens of the dump, drawn with letters (the key is at
              the top of the file): walls, slime, mould, the shop, the
              mattress, where junk lies and where the others start.
@@ -41,6 +43,8 @@ Change a file, run python3 build.py, load junkyard.nes in your emulator.
 
 CONTROLS
 --------
+On the title, Up/Down picks 1 PLAYER or 2 PLAYERS, START begins.
+
 D-pad    walk (real time)
 A        pick up the junk under you or in front of you, trade at the shop
          counter, lie down on the mattress, talk to the tramp; otherwise
@@ -48,9 +52,24 @@ A        pick up the junk under you or in front of you, trade at the shop
 B        roll out the tarp: crafting
 SELECT   eat a bucket of chicken
 START    pause (shows memories found and car parts built)
-Menus    Up/Down choose, A select, B back. On the tarp: A puts a thing on
+Menus    (either pad) Up/Down choose, A select, B back. On the tarp: A puts a thing on
          or off the tarp, Left/Right pick another recipe when more than
          one fits, START makes it.
+
+
+TWO PLAYERS (co-op)
+-------------------
+Player 1 is the pink rabbit on pad 1, player 2 the grey rabbit on pad 2,
+on the same screen. Each has their own hearts, fuel, sickness and swing;
+the junk, the chicken, the coins, the car and the memories are shared
+(either can eat the team's chicken with SELECT). START (pause) and B (the
+tarp) work from either pad, and the menus answer to both. Walking off the
+edge takes both of you to the next screen. Each enemy goes for the nearer
+player. With no hearts left you lie OUT COLD for KO_SECONDS, then get up
+with half your hearts; if both are out cold at once, you pass out together
+and wake at the camp without the junk. The status bar shows one row per
+player: hearts, fuel, status, and $ coins (row 1) or J junk C chicken
+(row 2). In 1 player mode either pad plays.
 
 
 HOW IT PLAYS (the GDD ideas being tested)
@@ -106,6 +125,20 @@ Toxic slime hurts and makes you sick (fuel burns faster); mould makes you
 sick. Eating chicken cures it.
 
 
+THE WEB PAGE
+------------
+web-player/ is the NES web player kit (jsnes in an HTML5 page, keyboard,
+gamepads, touch, and 2 players online with no server). build.py puts the
+ROM in it with the texts from WEB_PAGE in config.py:
+  build/junkyard-web/      the page; host the folder anywhere static, or test
+                           it with: cd build/junkyard-web && python3 -m http.server
+  build/junkyard-web.zip   upload to itch.io as an HTML5 game
+Keys: arrows/WASD, X = A, Z = B, Enter = Start, Shift = Select. Player 2 on
+the same keyboard: I J K L, . = A, , = B, O = Start, U = Select.
+"2 players online": the host is player 1, the friend player 2. Leave the
+.js files in web-player/ alone (see web-player/README.md).
+
+
 MUSIC
 -----
 Sound effects use pulse 2 only (SFX in config.py). The music player is the
@@ -120,7 +153,7 @@ so far: a FamiTracker text export is not read back into the game yet.
 
 NOT IN THE PROTOTYPE YET
 ------------------------
-- Co-op with friends (2 players)
+- Dropping in or out of 2 players during a game (pick it on the title)
 - Real-time (IRL) idle: the night passes when you lie down
 - A drawn car at the camp; driving it
 - Junk the gulls steal can't be found again
@@ -151,4 +184,5 @@ tools/world.py     turns world.txt into screen data
 tools/sfx.py       sound effects data
 tools/music.py     music data
 tools/ft_export.py writes the music as a FamiTracker text file
+web-player/        the NES web player kit (the web page)
 build/             files made by build.py (safe to delete)

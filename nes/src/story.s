@@ -13,12 +13,51 @@
     lda #>start_intro
     sta text_next+1
     lda #SONG_TITLE
-    jmp show_text
+    jsr show_text
+    lda #ST_TITLE       ; the menu: 1 PLAYER / 2 PLAYERS
+    sta state
+    jmp title_arrow
 .endproc
 
 .proc title_frame
+    lda msg_t
+    beq :+
+    dec msg_t
     rts
+:   lda pad_new
+    and #PAD_UP | PAD_DOWN | PAD_SELECT
+    beq :+
+    lda two_p
+    eor #1
+    sta two_p
+    lda #SFX_MENU
+    jsr sfx
+    jmp title_arrow
+:   lda pad_new
+    and #PAD_A | PAD_START
+    beq :+
+    lda #SFX_MENU
+    jsr sfx
+    jmp start_intro
+:   rts
 .endproc
+
+; the arrow in front of 1 PLAYER or 2 PLAYERS
+.proc title_arrow
+    lda #TITLE_MENU_ROW
+    sta tmp+5
+    ldx two_p
+    lda arrow1,x
+    ldy #TITLE_MENU_COL
+    jsr vb_char
+    inc tmp+5
+    ldx two_p
+    lda arrow2,x
+    ldy #TITLE_MENU_COL
+    jmp vb_char
+.endproc
+arrow1: .byte '>', ' '
+arrow2: .byte ' ', '>'
 
 .proc start_intro
     jsr random          ; the time you waited on the title stirs the dice
@@ -75,14 +114,11 @@
     jsr sfx
     lda #0
     sta carry_n
-    sta sick
-    sta dizzy
-    sta greasy
-    sta swing_t
-    lda #HP_MAX
-    sta hp
-    lda #FUEL_MAX / 2
-    sta fuel
+    lda #<tired_out
+    sta both_fn
+    lda #>tired_out
+    sta both_fn+1
+    jsr for_both
     lda #<page_pass_out
     sta ptr
     lda #>page_pass_out
@@ -102,9 +138,19 @@
     sta px
     lda #START_Y
     sta py
+    jsr place_other
     lda #60
     sta hurt_t
+    sta p2_save + (hurt_t - px)
     jmp enter_world
+.endproc
+
+; after passing out: hearts back, half the fuel (for_both)
+.proc tired_out
+    jsr revive
+    lda #FUEL_MAX / 2
+    sta fuel
+    rts
 .endproc
 
 .proc pause_game

@@ -32,6 +32,8 @@ HURT_FRAMES = 60        # blinking, can't be hurt again
 TOXIC_FRAMES = 50       # frames in toxic slime per lost heart
 SICK_SECONDS = 6        # after slime, mould or a shrimp: fuel burns fast
 DIZZY_SECONDS = 4       # after an alien hug: the d-pad is backwards
+KO_SECONDS = 8          # 2 players: out of hearts, you lie out cold this long,
+                        # then get up with half your hearts. Both out: you pass out
 
 # ---------------------------------------------------------------- enemies
 # hp 0 = can't be hurt. speed in 1/16 px per frame. sight in pixels.
@@ -223,11 +225,15 @@ TITLE_LINES = [
     '',
     '     JUNKYARD  SURVIVAL',
     '',
-    '      NES PROTOTYPE 0.1',
+    '      NES PROTOTYPE 0.2',
     '',
     '',
     '',
-    '         PRESS START',
+    '          1 PLAYER',
+    '          2 PLAYERS',
+    '',
+    '',
+    '    UP/DOWN, THEN START',
 ]
 
 INTRO = [
@@ -248,6 +254,7 @@ INTRO = [
     'B ROLL OUT THE TARP (CRAFT)',
     'SELECT EAT CHICKEN',
     'START PAUSE',
+    'PAD 2: A FRIEND, GREY RABBIT',
 ]
 
 # one page per photo scrap, in the order you find them
@@ -331,3 +338,29 @@ TRAMP_LINES = [
     'TRAMP: SLEEP, HE BUILDS ON.',
     'TRAMP: A CAR NEEDS 4 WHEELS.',
 ]
+
+
+# ---------------------------------------------------------------- the web page
+# build.py also makes build/junkyard-web/ (a page that plays the ROM in a
+# browser, from the NES web player kit in web-player/) and
+# build/junkyard-web.zip (upload it to itch.io as an HTML5 game).
+# Keep the id the same forever: browsers keep the control setup under it.
+WEB_PAGE = {
+    'id': 'junkyard-survival',
+    'title': 'JUNKYARD SURVIVAL',
+    'tagline': 'Junk-crafting survival on the dump \u00b7 NES prototype 0.2',
+    'players': '1-2 (co-op)',
+    'about': [
+        'You wake up on a garbage dump in a pink rabbit costume and remember '
+        'nothing. Pick up junk, lay it out on the tarp and make things from '
+        'their shapes, sell them to the alien customers in the junk shop, '
+        'and build a car one part a night.',
+        'Two players: choose 2 PLAYERS on the title. Player 2 is the grey '
+        'rabbit on the second pad (or the I J K L keys), or a friend online.',
+        'A mechanics sketch for a 3D PC game. Swedish working title: '
+        'Skrot-Nisse Begins.',
+    ],
+    'accent': '#d9447a',
+    'online': True,
+    'twoPlayerKeys': True,
+}

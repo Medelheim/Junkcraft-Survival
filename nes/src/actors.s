@@ -24,6 +24,9 @@ act_i: .res 1
 nx:    .res 1           ; where an actor tries to step
 ny:    .res 1
 first: .res 1
+d_live: .res 1
+d_t:    .res 1
+d_y:    .res 1
 
 .segment "CODE"
 
@@ -88,6 +91,9 @@ loop:
     stx act_i
     lda a_type,x
     beq next
+    jsr pick_target
+    ldx act_i
+    lda a_type,x
     tay
     lda ai_hi-1,y
     pha
@@ -114,11 +120,32 @@ after:
     lda state
     cmp #ST_PLAY
     bne done
+    lda two_p           ; and the other player
+    beq next
+    jsr swap_players
+    ldx act_i
+    lda a_type,x
+    beq :+
+    cmp #A_POOF
+    beq :+
+    jsr hit_by_swing
+    ldx act_i
+    lda a_type,x
+    beq :+
+    cmp #A_POOF
+    beq :+
+    jsr touch_player
+:   jsr swap_players
+    ldx act_i
+    lda state
+    cmp #ST_PLAY
+    bne done
 next:
     ldx act_i
     inx
     cpx #MAX_ACT
-    bne loop
+    beq done
+    jmp loop
 done:
     rts
 .endproc
@@ -337,12 +364,64 @@ go:
 
 ; ---------------------------------------------------------------- helpers
 
-; carry set if Junkman is within A pixels of actor X (both ways)
+; tgt_x, tgt_y = the player actor X goes for: the nearer one that is
+; not out cold
+.proc pick_target
+    lda px
+    sta tgt_x
+    lda py
+    sta tgt_y
+    lda two_p
+    beq done
+    lda p2_save + (ko - px)
+    bne done            ; the other is out cold: this one
+    lda ko
+    bne other           ; this one is out cold: the other
+    lda px
+    ldy py
+    jsr dist
+    sta d_live
+    lda p2_save
+    ldy p2_save + (py - px)
+    jsr dist
+    cmp d_live
+    bcs done
+other:
+    lda p2_save
+    sta tgt_x
+    lda p2_save + (py - px)
+    sta tgt_y
+done:
+    rts
+.endproc
+
+; A = how far actor X is from pixel A, Y (the longer of the two ways)
+.proc dist
+    sty d_y
+    sec
+    sbc a_x,x
+    bcs :+
+    eor #$FF
+    adc #1
+:   sta d_t
+    lda d_y
+    sec
+    sbc a_y,x
+    bcs :+
+    eor #$FF
+    adc #1
+:   cmp d_t
+    bcs :+
+    lda d_t
+:   rts
+.endproc
+
+; carry set if the target (tgt_x, tgt_y) is within A pixels of actor X
 .proc near_player
     sta tmp
     lda a_x,x
     sec
-    sbc px
+    sbc tgt_x
     bcs :+
     eor #$FF
     adc #1
@@ -350,7 +429,7 @@ go:
     bcs no
     lda a_y,x
     sec
-    sbc py
+    sbc tgt_y
     bcs :+
     eor #$FF
     adc #1
@@ -363,9 +442,9 @@ no:
     rts
 .endproc
 
-; a_dx, a_dy of actor X: towards Junkman (the excavator aims with its middle)
+; a_dx, a_dy of actor X: towards the target (the excavator aims with its middle)
 .proc toward_player
-    lda px
+    lda tgt_x
     ldy a_type,x
     cpy #A_EXCAVATOR
     bne :+
@@ -383,7 +462,7 @@ no:
     dec a_dx,x
     bne :++
 :   inc a_dx,x
-:   lda py
+:   lda tgt_y
     ldy a_type,x
     cpy #A_EXCAVATOR
     bne :+
@@ -766,6 +845,7 @@ drop_oy: .byte 20, 20, 28, 28
 ; actor X touches Junkman?
 .proc touch_player
     lda hurt_t
+    ora ko
     beq :+
     rts
 :   lda a_type,x
@@ -944,10 +1024,12 @@ peck:
     inx
     bne :-
     stx oam_i
-    lda hurt_t          ; blinking after a hit
-    and #4
-    bne others_first
-    jsr draw_player
+    jsr draw_blink
+    lda two_p
+    beq others_first
+    jsr swap_players
+    jsr draw_blink
+    jsr swap_players
 others_first:
     lda nmi_count       ; the others in turn first, so crowds flicker
     and #1
@@ -970,7 +1052,32 @@ loop:
     rts
 .endproc
 
+; the player, blinking after a hit
+.proc draw_blink
+    lda hurt_t
+    and #4
+    bne :+
+    jmp draw_player
+:   rts
+.endproc
+
+; player 1 in palette 0 (pink rabbit), player 2 in palette 2 (grey);
+; out cold: upside down
 .proc draw_player
+    lda ko
+    beq up
+    lda #SPR_MAN_S0
+    sta tmp+2
+    lda cur_p
+    asl a
+    ora #$80
+    sta tmp+3
+    lda px
+    sta tmp
+    lda py
+    sta tmp+1
+    jmp draw16
+up:
     lda pdir
     asl a
     tax
@@ -988,7 +1095,9 @@ loop:
     lda man_spr,x
     sta tmp+2
     ldx pdir
-    lda man_flip,x
+    lda cur_p
+    asl a
+    ora man_flip,x
     sta tmp+3
     lda px
     sta tmp
@@ -1026,7 +1135,8 @@ fist:
     sta tmp+1
     lda #SPR_FIST
     sta tmp+2
-    lda #0
+    lda cur_p
+    asl a
     sta tmp+3
     jmp draw8
 .endproc
@@ -1170,12 +1280,13 @@ act_pal:  .byte 0, 1,           2,            1,               3,              3
     sec
     sbc #1
     sta tmp+4           ; sprite y is one line early
-    ldy #0              ; tile order: TL TR BL BR, or TR TL BR BL mirrored
-    lda tmp+3
-    and #$40
-    beq :+
-    ldy #4
-:
+    lda tmp+3           ; tile order: TL TR BL BR, mirrored, upside down
+    and #$C0
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    tay
     lda tmp+4
     sta oam,x
     sta oam+4,x
@@ -1223,7 +1334,7 @@ off:
 full:
     ldx tmp+7
     rts
-order: .byte 0, 1, 2, 3, 1, 0, 3, 2
+order: .byte 0, 1, 2, 3, 1, 0, 3, 2, 2, 3, 0, 1, 3, 2, 1, 0
 .endproc
 
 ; an 8x8 sprite, same as draw16

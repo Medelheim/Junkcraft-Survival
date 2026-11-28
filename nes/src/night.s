@@ -558,18 +558,11 @@ pm: lda #'P'
 ; A in the morning: all junk back, hearts back, maybe the ending
 .proc good_morning
     jsr new_junk
-    lda #HP_MAX
-    sta hp
-    lda #FUEL_MAX / 2
-    ldx job
-    cpx #JOB_SLEEP
-    bne :+
-    lda #FUEL_MAX
-:   sta fuel
-    lda #0
-    sta sick
-    sta dizzy
-    sta greasy
+    lda #<morning_p
+    sta both_fn
+    lda #>morning_p
+    sta both_fn+1
+    jsr for_both
     lda car_parts
     cmp #ALL_PARTS
     bne :+
@@ -585,9 +578,22 @@ pm: lda #'P'
     sta py
     lda #DIR_DOWN
     sta pdir
+    jsr place_other
     jsr enter_world
     jsr sayi
     .byte "GOOD MORNING! NEW JUNK IS IN.", 0
+    rts
+.endproc
+
+; hearts back; fuel full after a night's sleep, else half (for_both)
+.proc morning_p
+    jsr revive
+    lda #FUEL_MAX / 2
+    ldx job
+    cpx #JOB_SLEEP
+    bne :+
+    lda #FUEL_MAX
+:   sta fuel
     rts
 .endproc
 

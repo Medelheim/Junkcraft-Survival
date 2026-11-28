@@ -33,6 +33,7 @@ PPUADDR   = $2006
 PPUDATA   = $2007
 OAMDMA    = $4014
 JOY1      = $4016
+JOY2      = $4017
 
 PAD_A      = $80
 PAD_B      = $40
@@ -78,7 +79,6 @@ vb_go:      .res 1      ; the buffer is complete, the NMI may write it
 vb_len:     .res 1
 vb_tmp:     .res 1
 pad:        .res 1
-pad_prev:   .res 1
 pad_new:    .res 1
 ptr:        .res 2
 ptr2:       .res 2
@@ -90,28 +90,45 @@ text_next:  .res 2      ; where a text page goes when A is pressed
 oam_i:      .res 1
 ; the world
 scr:        .res 1      ; the screen of the dump you are on
-; the player
+; the player whose turn it is. With 2 players, swap_players trades this
+; block with p2_save (the other one): px to pb_end, keep it in one piece.
 px:         .res 1
 py:         .res 1
 pacc:       .res 1      ; sub-pixel steps
 pdir:       .res 1
 panim:      .res 1
 pmoving:    .res 1
-moved:      .res 1      ; walked into another screen this frame
 hp:         .res 1
 fuel:       .res 1
 fuel_t:     .res 1
-chicken:    .res 1
-coins:      .res 1      ; 0-255
-carry_n:    .res 1
 swing_t:    .res 1
-swing_id:   .res 1
+swing_id:   .res 1      ; player 1 even, player 2 odd
 hurt_t:     .res 1
 toxic_t:    .res 1
 sick:       .res 1      ; seconds
 dizzy:      .res 1      ; seconds
 greasy:     .res 1      ; seconds
+ko:         .res 1      ; 2 players: seconds left out cold
 sec_t:      .res 1
+hb_x0:      .res 1      ; the swing's hit box (see swing_box)
+hb_y0:      .res 1
+hb_x1:      .res 1
+hb_y1:      .res 1
+pb_end:
+PB_SIZE = 22            ; = pb_end - px (count again when adding one)
+; shared by both players
+cur_p:      .res 1      ; whose block is in px...: 0 or 1
+two_p:      .res 1      ; 1 = two players
+pad1:       .res 1
+pad1_new:   .res 1
+pad2:       .res 1
+pad2_new:   .res 1
+tgt_x:      .res 1      ; the player an actor goes for
+tgt_y:      .res 1
+moved:      .res 1      ; walked into another screen this frame
+chicken:    .res 1
+coins:      .res 1      ; 0-255
+carry_n:    .res 1
 memories:   .res 1
 car_parts:  .res 1      ; one bit per CAR_PARTS entry, built at the camp
 tramp_i:    .res 1
@@ -189,6 +206,8 @@ a_anim:  .res MAX_ACT
 a_hop:   .res MAX_ACT   ; aliens: height of the jump
 bed_x:   .res 1
 bed_y:   .res 1
+p2_save: .res PB_SIZE  ; the other player (see swap_players)
+both_fn: .res 2       ; for_both calls this for each player
 
 .segment "CODE"
 
@@ -551,23 +570,68 @@ done:
 ; ---------------------------------------------------------------- input and dice
 
 .proc read_pad
-    lda pad
-    sta pad_prev
+    lda pad1
+    pha
+    lda pad2
+    pha
     lda #1
     sta JOY1
-    sta pad
+    sta pad2            ; a 1 that falls out after 8 reads
     lsr a
     sta JOY1
 :   lda JOY1
     and #$03
     cmp #1
-    rol pad
+    rol pad1
+    lda JOY2
+    and #$03
+    cmp #1
+    rol pad2
     bcc :-
-    lda pad_prev
+    pla
     eor #$FF
-    and pad
+    and pad2
+    sta pad2_new
+    pla
+    eor #$FF
+    and pad1
+    sta pad1_new
+    ora pad2_new        ; menus and 1 player: either pad
     sta pad_new
+    lda pad1
+    ora pad2
+    sta pad
     rts
+.endproc
+
+; trade the playing block (px ... pb_end) with p2_save. A, X, Y lost
+.proc swap_players
+    ldx #PB_SIZE - 1
+:   lda px,x
+    ldy p2_save,x
+    sta p2_save,x
+    sty px,x
+    dex
+    bpl :-
+    lda cur_p
+    eor #1
+    sta cur_p
+    rts
+.endproc
+
+; call the routine at both_fn for the player in px..., then (2 players)
+; for the other one
+.proc for_both
+    jsr call
+    lda two_p
+    beq done
+    jsr swap_players
+    jsr call
+    jsr swap_players
+done:
+    rts
+call:
+    jmp (both_fn)
 .endproc
 
 ; A = a random byte (16-bit Galois LFSR); X, Y kept

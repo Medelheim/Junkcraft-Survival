@@ -11,6 +11,8 @@ MSG_TIME = 150
 
 .segment "BSS"
 line_buf: .res 30
+want:     .res 1        ; 2 players: whose row is being built
+st_a:     .res 1
 
 .segment "CODE"
 
@@ -165,16 +167,23 @@ num_buf: .res 4        ; 3 digits and a 0
     rts
 .endproc
 
+; (2 players: rows 1 and 3 belong to player 1 and 2, so both go out)
 .proc hud_row1
-    lda hud_dirty
-    ora #1
+    lda #1
+    ldx two_p
+    beq :+
+    lda #5
+:   ora hud_dirty
     sta hud_dirty
     rts
 .endproc
 
 .proc hud_row3
-    lda hud_dirty
-    ora #4
+    lda #4
+    ldx two_p
+    beq :+
+    lda #5
+:   ora hud_dirty
     sta hud_dirty
     rts
 .endproc
@@ -187,7 +196,19 @@ num_buf: .res 4        ; 3 digits and a 0
     bne :+
     jsr screen_msg
 :   jsr status_word
-    cmp status_old
+    ldx two_p
+    beq :+
+    sta st_a
+    jsr swap_players
+    jsr status_word
+    pha
+    jsr swap_players
+    pla
+    asl a
+    asl a
+    asl a
+    ora st_a
+:   cmp status_old
     beq :+
     sta status_old
     jsr hud_row3
@@ -275,6 +296,10 @@ num_buf: .res 4        ; 3 digits and a 0
     pla
     cmp #2
     beq row2
+    ldx two_p
+    beq :+
+    jmp duo_row
+:   cmp #2
     bcs row3
     lda #'H'            ; HP and hearts
     sta line_buf
@@ -364,6 +389,91 @@ row3:
     bne :-
     rts
 .endproc
+; 2 players: row 1 or 3 (A) is one player's
+;   1 *****   ######## SICK   $000
+;   2 *****   ######## GREASY J3C2
+.proc duo_row
+    ldx #0
+    cmp #3
+    bne :+
+    inx
+:   stx want
+    cpx cur_p
+    beq duo_fill
+    jsr swap_players
+    jsr duo_fill
+    jmp swap_players
+.endproc
+
+.proc duo_fill
+    lda want
+    clc
+    adc #'1'
+    sta line_buf
+    ldx #0
+:   lda #'*'
+    cpx hp
+    bcc :+
+    lda #'.'
+:   sta line_buf+2,x
+    inx
+    cpx #HP_MAX
+    bne :--
+    ldx #0
+    lda #0
+    sta tmp
+:   lda #'#'
+    ldy fuel
+    cpy tmp
+    beq :+
+    bcs :++
+:   lda #'_'
+:   sta line_buf+10,x
+    lda tmp
+    clc
+    adc #FUEL_BLOCK
+    sta tmp
+    inx
+    cpx #8
+    bne :---
+    jsr status_word
+    asl a
+    asl a
+    asl a
+    tay
+    ldx #0
+:   lda status_words,y
+    sta line_buf+19,x
+    iny
+    inx
+    cpx #6
+    bne :-
+    lda want
+    bne junk
+    lda #'$'
+    sta line_buf+26
+    lda coins
+    jsr to_dec
+    ldx #2
+:   lda num_buf,x
+    sta line_buf+27,x
+    dex
+    bpl :-
+    rts
+junk:
+    lda #'J'
+    sta line_buf+26
+    lda carry_n
+    ora #'0'
+    sta line_buf+27
+    lda #'C'
+    sta line_buf+28
+    lda chicken
+    ora #'0'
+    sta line_buf+29
+    rts
+.endproc
+
 str_fuel:    .byte "FUEL"
 str_junk:    .byte "JUNK "
 str_chicken: .byte "CHICKEN "
@@ -373,10 +483,15 @@ status_words:
     .byte "SICK    "
     .byte "GREASY  "
     .byte "TIRED   "
+    .byte "OUT!    "
 
 ; A = what to show at the end of row 3 (0-4, see status_words)
 .proc status_word
-    lda dizzy
+    lda ko
+    beq :+
+    lda #5
+    rts
+:   lda dizzy
     beq :+
     lda #1
     rts

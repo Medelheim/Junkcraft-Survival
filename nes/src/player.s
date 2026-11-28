@@ -10,10 +10,6 @@ FEET_T = 8
 FEET_B = 15
 
 .segment "BSS"
-hb_x0: .res 1           ; the swing's hit box (in actors.s)
-hb_y0: .res 1
-hb_x1: .res 1
-hb_y1: .res 1
 step_dx: .res 1
 step_dy: .res 1
 got:     .res 1         ; the junk just picked up
@@ -25,10 +21,6 @@ ex_i:    .res 1
 .segment "CODE"
 
 .proc new_game
-    lda #HP_MAX
-    sta hp
-    lda #FUEL_MAX
-    sta fuel
     lda #CHICKEN_START
     sta chicken
     lda #0
@@ -36,12 +28,13 @@ ex_i:    .res 1
     sta carry_n
     sta memories
     sta car_parts
-    sta sick
-    sta dizzy
-    sta greasy
-    sta swing_t
-    sta hurt_t
     sta tramp_i
+    sta cur_p
+    lda #<fresh_player
+    sta both_fn
+    lda #>fresh_player
+    sta both_fn+1
+    jsr for_both
     jsr new_junk
     lda #START_SCREEN
     sta scr
@@ -49,9 +42,96 @@ ex_i:    .res 1
     sta px
     lda #START_Y
     sta py
+    jsr place_other
+    jmp enter_world
+.endproc
+
+; full hearts and fuel, nothing wrong (for_both)
+.proc fresh_player
+    lda #FUEL_MAX
+    sta fuel
+    lda cur_p           ; player 1 swings even numbers, player 2 odd
+    sta swing_id
     lda #DIR_DOWN
     sta pdir
-    jmp enter_world
+    ; on into revive
+.endproc
+; full hearts, no sickness, not swinging (for_both)
+.proc revive
+    lda #HP_MAX
+    sta hp
+    lda #0
+    sta sick
+    sta dizzy
+    sta greasy
+    sta swing_t
+    sta hurt_t
+    sta toxic_t
+    sta ko
+    sta hb_x1
+    sta pmoving
+    rts
+.endproc
+
+; 2 players: put the other one next to the one in px, py (16 pixels to
+; the right or left if there is room on screen scr, else on the same spot)
+.proc place_other
+    lda py
+    sta ex_y
+    sta p2_save + (py - px)
+    lda px
+    sta p2_save
+    lda pdir
+    sta p2_save + (pdir - px)
+    lda px
+    cmp #224
+    bcs left
+    adc #16
+    sta ex_x
+    lda scr
+    jsr feet_free
+    bcs left
+    lda ex_x
+    sta p2_save
+    rts
+left:
+    lda px
+    cmp #16
+    bcc done
+    sbc #16
+    sta ex_x
+    lda scr
+    jsr feet_free
+    bcs done
+    lda ex_x
+    sta p2_save
+done:
+    rts
+.endproc
+
+; carry clear if all four corners of the feet at ex_x, ex_y are free on
+; screen A (from the ROM map)
+.proc feet_free
+    sta ex_scr
+    ldy #3
+:   sty ex_i
+    lda ex_x
+    clc
+    adc corner_x,y
+    tax
+    lda ex_y
+    clc
+    adc corner_y,y
+    tay
+    lda ex_scr
+    jsr rom_solid
+    bcs no
+    ldy ex_i
+    dey
+    bpl :-
+    clc
+no:
+    rts
 .endproc
 
 ; load screen scr and play on it
@@ -79,6 +159,52 @@ ex_i:    .res 1
     and #PAD_B
     beq :+
     jmp enter_tarp
+:   lda #0
+    sta moved
+    lda two_p
+    beq solo
+    lda pad1            ; 2 players: each on their own pad
+    sta pad
+    lda pad1_new
+    sta pad_new
+    jsr player_turn
+    lda moved
+    bne done
+    lda state
+    cmp #ST_PLAY
+    bne done
+    lda pad2
+    sta pad
+    lda pad2_new
+    sta pad_new
+    jsr swap_players
+    jsr player_turn
+    jsr swap_players
+    jmp both
+solo:
+    jsr player_turn
+both:
+    lda moved           ; walked into another screen: it was drawn
+    bne done
+    lda state           ; a menu, or passed out
+    cmp #ST_PLAY
+    bne done
+    jsr actors_update
+    lda state
+    cmp #ST_PLAY
+    bne done
+    jsr hud_update
+    jsr draw_sprites
+done:
+    rts
+.endproc
+
+; one player's frame: eat, act, walk, timers, slime, the swing.
+; Out cold: only the timers.
+.proc player_turn
+    lda ko
+    beq :+
+    jmp timers
 :   lda pad_new
     and #PAD_SELECT
     beq :+
@@ -90,23 +216,15 @@ ex_i:    .res 1
     lda state           ; the action may have opened a menu
     cmp #ST_PLAY
     bne done
-:   lda #0
-    sta moved
-    jsr player_move
-    lda moved           ; walked into another screen: it was drawn
+:   jsr player_move
+    lda moved
     bne done
     jsr timers
     jsr hazards
     lda state           ; passed out in the slime
     cmp #ST_PLAY
     bne done
-    jsr swing_box
-    jsr actors_update
-    lda state
-    cmp #ST_PLAY
-    bne done
-    jsr hud_update
-    jsr draw_sprites
+    jmp swing_box
 done:
     rts
 .endproc
@@ -353,33 +471,27 @@ blocked:
 .proc exit_to
     cmp #$FF
     beq no
-    sta ex_scr
     stx ex_x
     sty ex_y
-    ldy #3              ; all four corners of your feet must be free there
-:   sty ex_i
-    lda ex_x
-    clc
-    adc corner_x,y
-    tax
-    lda ex_y
-    clc
-    adc corner_y,y
-    tay
-    lda ex_scr
-    jsr rom_solid
+    pha
+    jsr feet_free
+    pla
     bcs no
-    ldy ex_i
-    dey
-    bpl :-
-    lda ex_scr
     sta scr
     lda ex_x
     sta px
+    sta p2_save         ; the other one comes along, to the same spot
     lda ex_y
     sta py
+    sta p2_save + (py - px)
     lda #0
     sta swing_t
+    sta hb_x1
+    sta p2_save + (swing_t - px)
+    sta p2_save + (hb_x1 - px)
+    sta p2_save + (toxic_t - px)
+    jsr hud_row1
+    jsr hud_row3
     jsr enter_world
     lda #1              ; tells player_move to stop: this screen is new
     sta moved
@@ -404,7 +516,16 @@ corner_y: .byte FEET_T, FEET_T, FEET_B, FEET_B
     bcc done
     lda #0
     sta sec_t
-    lda sick
+    lda ko
+    beq :+
+    dec ko
+    bne :+
+    lda #(HP_MAX + 1) / 2   ; up again, with half the hearts
+    sta hp
+    lda #HURT_FRAMES
+    sta hurt_t
+    jsr hud_row1
+:   lda sick
     beq :+
     dec sick
 :   lda dizzy
@@ -491,6 +612,30 @@ done:
     jsr hud_row1
     lda hp
     bne done
+    lda two_p
+    beq out
+    lda #KO_SECONDS     ; 2 players: out cold for a while
+    sta ko
+    lda #0
+    sta swing_t
+    sta hb_x1
+    sta dizzy
+    sta sec_t
+    lda p2_save + (ko - px)
+    bne out             ; both out cold: the team passes out
+    jsr msg_clear
+    jsr stri
+    .byte "PLAYER ", 0
+    lda cur_p
+    clc
+    adc #'1'
+    ldx msg_i
+    sta msg_buf,x
+    inc msg_i
+    jsr stri
+    .byte " IS OUT COLD!", 0
+    jmp msg_show
+out:
     jmp pass_out
 done:
     rts
@@ -633,13 +778,23 @@ full:
     jsr use_cell
     bcc :+
     rts
-:   jsr tramp_near      ; nothing there: the tramp, if he is close
+:   lda px              ; nothing there. The tramp, if he is close
+    sta tgt_x
+    lda py
+    sta tgt_y
+    jsr tramp_near
     bcc swing
     jmp tramp_talk
 swing:
     lda #SWING_FRAMES
     sta swing_t
-    inc swing_id
+    lda swing_id        ; a new swing: +2 keeps the player's odd or even
+    clc
+    adc #2
+    cmp #$FF            ; $FF means "not hit yet" (a_hit)
+    bne :+
+    lda #1
+:   sta swing_id
     lda fuel
     beq :+
     sec
