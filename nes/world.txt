@@ -1,0 +1,121 @@
+; JUNKYARD SURVIVAL world. Edit, then run: python3 build.py
+;
+; Each screen starts with "= NAME" (up to 16 letters, shown in the status
+; bar when you walk in), then "at X Y" (its place in the world map: X 0-7
+; to the right, Y 0-7 down), then exactly 13 rows of 16 letters.
+; Walk off an edge to get to the screen next to it (leave gaps in the
+; fence for that). Lines starting with ; are notes.
+;
+; Ground and walls:
+;   .  dirt          ,  gravel        "  grass tuft
+;   #  junk pile     O  tyre stack    X  old fridge     F  fence
+;   !  signpost      ~  toxic slime (hurts, makes you sick)
+;   %  mould (makes you sick)
+;   S s  the junk shop (left half, right half): A to trade
+;   Z  the mattress: A to sleep (the night job)
+;   @  where you wake up (once in the world)
+;
+; Junk: the lower case letters in ITEMS in config.py, plus
+;   K  a bucket of chicken     ?  a photo scrap (a memory)
+; Junk lies on the ground; A picks it up. Everything comes back each night
+; (the garbage truck).
+;
+; Others (they start where the letter is; the cell is dirt):
+;   R rat   G seagull   E mutated excavator (32x32, top left cell)
+;   H radioactive shrimp (lives in the slime)   A alien   T tramp
+
+= THE CAMP
+at 1 0
+FFFFFFFFFFFFFFFF
+F.......!......F
+F..Ss.......Z..F
+F.......,......F
+F..K....,..T...F
+........,,,,,,,.
+...@....,.......
+.....b..,.....t.
+F.......,......F
+F.#.....,....#OF
+F##.....,...##OF
+F###....,..###OF
+FFFFFFF..FFFFFFF
+
+= JUNK HILLS
+at 0 0
+FFFFFFFFFFFFFFFF
+F##..##....###.F
+F#.d....#..##..F
+F...R..###...a.F
+F.##....#...##.F
+F.#..z.......#..
+F....##..o......
+F.t.###..R..#...
+F...##.......##F
+F.......##.....F
+F.#O..x.###..#.F
+F##O.......#.##F
+FFFFFFF..FFFFFFF
+
+= GULL CLIFFS
+at 2 0
+FFFFFFFFFFFFFFFF
+F"...OO..XX..""F
+F..G.....X...h.F
+F.."..k.....G..F
+F.....OO.......F
+.....OOO..w...XF
+.....O.....".XXF
+.."...l......K.F
+F.........O....F
+F.XX..G..OO..".F
+F.X.........OOOF
+F.....OO.."....F
+FFFFFFF..FFFFFFF
+
+= TOXIC POND
+at 0 1
+FFFFFFF..FFFFFFF
+F%%.........%%.F
+F%..~~~~~~~...eF
+F..~~~~H~~~~...F
+F.~~~~...~~~~..F
+F.~~~..?..~~~...
+F.~~~~...~~~~...
+F..~~~~H~~~~....
+F...~~~~~~~..c.F
+F%.....%.......F
+F%%..f....%%..%F
+F%%%.....%%%.%%F
+FFFFFFFFFFFFFFFF
+
+= DIGGER PIT
+at 1 1
+FFFFFFF..FFFFFFF
+F##.....,.....#F
+F#..x...,...p..F
+F...............
+F....E..........
+................
+...........o....
+F..,,,,,,,,,,..F
+F..,........,..F
+F..,...?....,#.F
+F.#,,,,,,,,,,##F
+F###....O....##F
+FFFFFFFFFFFFFFFF
+
+= ALIEN DEN
+at 2 1
+FFFFFFF..FFFFFFF
+F%.XX.....XX..%F
+F..X...A...X...F
+F......%.......F
+F.A..y.....n...F
+.......%%.....AF
+.....%%?%%.....F
+.......%%......F
+F.r.........c..F
+F...A..........F
+F.XX......%..XXF
+F%XX..%%....XX%F
+FFFFFFFFFFFFFFFF

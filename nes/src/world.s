@@ -1,0 +1,425 @@
+; The screens of the dump: loading, drawing, cells and collision.
+;
+; map holds the 16 x 13 cells of the screen you are on: a terrain type
+; (T_* in world.inc) or T_ITEM + an item number for junk on the ground.
+; The screens in ROM never change; picked_lo/hi remember which of a
+; screen's junk letters you took (all of it comes back each night).
+
+.segment "CODE"
+
+; A = a cell value -> A = its metatile; X, Y kept
+.proc cell_mt
+    cmp #T_ITEM
+    bcs item
+    stx tmp+6
+    tax
+    lda terrain_mt,x
+    ldx tmp+6
+    rts
+item:
+    stx tmp+6
+    sec
+    sbc #T_ITEM
+    tax
+    lda item_mt,x
+    ldx tmp+6
+    rts
+.endproc
+
+; A = a cell value -> A = its terrain flags (junk: 0); X, Y kept
+.proc cell_flags
+    cmp #T_ITEM
+    bcs item
+    stx tmp+6
+    tax
+    lda terrain_flags,x
+    ldx tmp+6
+    rts
+item:
+    lda #0
+    rts
+.endproc
+
+; ptr = screen A's cells in ROM
+.proc rom_map
+    tax
+    lda scr_map_lo,x
+    sta ptr
+    lda scr_map_hi,x
+    sta ptr+1
+    rts
+.endproc
+
+; pixel X, Y -> X = the cell index, A = the cell; carry set when the
+; point is outside the map (then A = a fence)
+.proc cell_at
+    cpy #MAP_TOP
+    bcc out
+    cpy #MAP_TOP + MAP_H * 16
+    bcs out
+    tya
+    sec
+    sbc #MAP_TOP
+    and #$F0
+    sta tmp+6
+    txa
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    ora tmp+6
+    tax
+    lda map,x
+    clc
+    rts
+out:
+    lda #T_FENCE
+    sec
+    rts
+.endproc
+
+; is pixel X, Y blocked? carry set = yes. X, Y kept
+.proc solid_at
+    stx tmp+4
+    sty tmp+5
+    jsr cell_at
+    jsr cell_flags
+    ldx tmp+4
+    ldy tmp+5
+    lsr a               ; F_SOLID into carry
+    rts
+.endproc
+
+; is pixel X, Y of screen A blocked? (for walking into a screen) carry set = yes
+.proc rom_solid
+    stx tmp+4
+    sty tmp+5
+    jsr rom_map
+    lda tmp+5
+    sec
+    sbc #MAP_TOP
+    and #$F0
+    sta tmp+6
+    lda tmp+4
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    ora tmp+6
+    tay
+    lda (ptr),y
+    jsr cell_flags
+    ldx tmp+4
+    ldy tmp+5
+    lsr a
+    rts
+.endproc
+
+; ---------------------------------------------------------------- loading
+
+; go to screen scr: its cells, its junk, its others, then draw it
+.proc load_screen
+    lda scr
+    jsr rom_map
+    lda #0
+    sta tmp             ; junk letter number
+    ldy #0
+loop:
+    lda (ptr),y
+    cmp #T_ITEM
+    bcc store
+    ldx tmp
+    inc tmp
+    cpx #8
+    bcs high
+    lda bit_mask,x
+    ldx scr
+    and picked_lo,x
+    jmp test
+high:
+    lda bit_mask-8,x
+    ldx scr
+    and picked_hi,x
+test:
+    beq keep
+    lda #T_GROUND
+    jmp store
+keep:
+    lda (ptr),y
+store:
+    sta map,y
+    cmp #T_BED
+    bne :+
+    tya                 ; remember the mattress for the morning
+    asl a
+    asl a
+    asl a
+    asl a
+    sta bed_x
+    tya
+    and #$F0
+    clc
+    adc #MAP_TOP
+    sta bed_y
+:   iny
+    cpy #MAP_W * MAP_H
+    bne loop
+    jsr spawn_actors
+    jmp draw_screen
+.endproc
+
+bit_mask: .byte $01, $02, $04, $08, $10, $20, $40, $80
+
+; draw the screen from map (the actors and junk stay as they are)
+.proc draw_screen
+    jsr ppu_off
+    lda #1
+    jsr clear_screen
+    jsr make_attr
+    bit PPUSTATUS
+    lda #$20            ; tile row 4 = map row 0
+    sta PPUADDR
+    lda #$80
+    sta PPUADDR
+    ldy #0              ; first cell of the row
+rows:
+    ldx #MAP_W
+top:
+    lda map,y
+    jsr cell_mt
+    sty tmp
+    tay
+    lda mt_t0,y
+    sta PPUDATA
+    lda mt_t1,y
+    sta PPUDATA
+    ldy tmp
+    iny
+    dex
+    bne top
+    tya
+    sec
+    sbc #MAP_W
+    tay
+    ldx #MAP_W
+bottom:
+    lda map,y
+    jsr cell_mt
+    sty tmp
+    tay
+    lda mt_t2,y
+    sta PPUDATA
+    lda mt_t3,y
+    sta PPUDATA
+    ldy tmp
+    iny
+    dex
+    bne bottom
+    cpy #MAP_W * MAP_H
+    bne rows
+    lda #$23            ; the attributes
+    sta PPUADDR
+    lda #$C0
+    sta PPUADDR
+    ldx #0
+:   lda attr,x
+    sta PPUDATA
+    inx
+    cpx #64
+    bne :-
+    jsr hud_draw_all
+    jsr draw_sprites
+    jsr ppu_on
+    lda #SONG_DUMP
+    jmp music_play
+.endproc
+
+; the attribute table from map: the status bar uses BG1 (white text)
+.proc make_attr
+    ldx #0
+    lda #$55
+:   sta attr,x
+    inx
+    cpx #8
+    bne :-
+    lda #0
+:   sta attr,x
+    inx
+    cpx #64
+    bne :-
+    ldy #0
+:   jsr cell_attr
+    iny
+    cpy #MAP_W * MAP_H
+    bne :-
+    rts
+.endproc
+
+; put cell Y's palette into attr. Returns X = the attribute byte's
+; index. Y kept.
+.proc cell_attr
+    lda map,y
+    jsr cell_mt
+    tax
+    lda mt_pal,x
+    sta tmp+2           ; palette 0-3
+    tya                 ; quadrant: bottom half (row is odd) +2, right half +1
+    and #$10
+    lsr a
+    lsr a
+    lsr a
+    sta tmp+1
+    tya
+    and #1
+    ora tmp+1
+    tax
+    lda quad_clear,x
+    sta tmp+1
+    lda tmp+2
+    cpx #0
+    beq :++
+:   asl a
+    asl a
+    dex
+    bne :-
+:   sta tmp+2           ; the palette moved into its quadrant
+    tya                 ; attribute row = (cell row + 2) / 2
+    lsr a
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc #2
+    lsr a
+    asl a
+    asl a
+    asl a
+    sta tmp+3
+    tya
+    and #$0F
+    lsr a
+    ora tmp+3
+    tax
+    lda attr,x
+    and tmp+1
+    ora tmp+2
+    sta attr,x
+    rts
+.endproc
+quad_clear: .byte $FC, $F3, $CF, $3F
+
+; change cell X to A, on screen too (rendering on)
+.proc set_cell
+    sta map,x
+    stx tmp+7
+    txa
+    tay
+    jsr cell_attr       ; X = the attribute byte
+    lda attr,x
+    pha
+    txa
+    clc
+    adc #$C0
+    sta vaddr
+    lda #$23
+    sta vaddr+1
+    lda #1
+    jsr vb_open
+    pla
+    sta vbuf,x
+    inx
+    jsr vb_close
+    ; the 4 tiles: name table row = (cell row + 2) * 2, column = col * 2
+    lda tmp+7
+    lsr a
+    lsr a
+    lsr a
+    clc
+    adc #4              ; ((row + 2) * 2) = row*2 + 4 ... (cell >> 4) * 2 = cell >> 3
+    and #$FE
+    sta tmp+3
+    lda tmp+7
+    and #$0F
+    asl a
+    sta tmp+2
+    ldy tmp+2
+    lda tmp+3
+    jsr set_vaddr
+    ldx tmp+7
+    lda map,x
+    jsr cell_mt
+    sta tmp+1
+    lda #2
+    jsr vb_open
+    ldy tmp+1
+    lda mt_t0,y
+    sta vbuf,x
+    lda mt_t1,y
+    sta vbuf+1,x
+    inx
+    inx
+    jsr vb_close
+    lda vaddr
+    clc
+    adc #32
+    sta vaddr
+    bcc :+
+    inc vaddr+1
+:   lda #2
+    jsr vb_open
+    ldy tmp+1
+    lda mt_t2,y
+    sta vbuf,x
+    lda mt_t3,y
+    sta vbuf+1,x
+    inx
+    inx
+    jmp vb_close
+.endproc
+
+; the junk in cell X was picked up: remember it if it is a junk letter of
+; the screen (junk dropped by others is not)
+.proc mark_picked
+    stx tmp+7
+    lda scr
+    jsr rom_map
+    ldy tmp+7
+    lda (ptr),y
+    cmp #T_ITEM
+    bcc done
+    ldx #0              ; count the junk letters before it
+    ldy #0
+:   cpy tmp+7
+    beq found
+    lda (ptr),y
+    cmp #T_ITEM
+    bcc :+
+    inx
+:   iny
+    bne :--
+found:
+    ldy scr
+    cpx #8
+    bcs high
+    lda bit_mask,x
+    ora picked_lo,y
+    sta picked_lo,y
+    rts
+high:
+    lda bit_mask-8,x
+    ora picked_hi,y
+    sta picked_hi,y
+done:
+    rts
+.endproc
+
+; the garbage truck: all junk comes back
+.proc new_junk
+    lda #0
+    ldx #31
+:   sta picked_lo,x
+    sta picked_hi,x
+    dex
+    bpl :-
+    rts
+.endproc
