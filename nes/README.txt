@@ -1,4 +1,4 @@
-JUNKYARD SURVIVAL - NES prototype 0.2
+JUNKYARD SURVIVAL - NES prototype 0.3
 =====================================
 
 A first sketch of Junkyard Survival (the Swedish working title is
@@ -26,15 +26,19 @@ config.py    hearts, walking speeds, fuel use, chicken, how much junk you
              can carry, damage, how long sick and dizzy last; the enemies
              (hp, damage, speed, how far they see); the SHAPES, the junk
              (ITEMS: name, shapes, coins, letter in world.txt, picture);
-             the RECIPES of the tarp; the shop (chicken price, the
-             customers' mood, their names); the night (hours, hours per
-             bucket of chicken, the CAR_PARTS); colours; all the texts
-             (title, intro, the three memories, passing out, the ending,
-             the tramp's tips); the sound effects and placeholder music;
+             the RECIPES of the tarp; what is hidden in BIN_BAG and
+             DIG_SPOT; the BUILDS (where the shelter and the car stand at
+             the camp, and which shape each spot takes) and BETTER_GRADE;
+             THROW_FRAMES; HEAVY_LOAD and HEAVY_SLOW; the shop (chicken
+             price, the customers' mood, their names); the night (hours,
+             hours per bucket of chicken); colours; all the texts (title,
+             intro, the five memories, passing out, the ending, the
+             tramp's tips); the sound effects and placeholder music;
              KO_SECONDS (2 players); WEB_PAGE (the texts on the web page).
-world.txt    the six screens of the dump, drawn with letters (the key is at
-             the top of the file): walls, slime, mould, the shop, the
-             mattress, where junk lies and where the others start.
+world.txt    the seven screens of the dump, drawn with letters (the key is
+             at the top of the file): walls, slime, mould, the shop, the
+             mattress, the parked car, where junk, bin bags, dig spots,
+             barricades and photos lie and where the others start.
 tools/art.py all graphics as pixel-art text: ground, walls and junk (16x16
              metatiles), sprites, the font. Digits 0-3 are palette colours.
 
@@ -46,13 +50,15 @@ CONTROLS
 On the title, Up/Down picks 1 PLAYER or 2 PLAYERS, START begins.
 
 D-pad    walk (real time)
-A        pick up the junk under you or in front of you, trade at the shop
-         counter, lie down on the mattress, talk to the tramp; otherwise
-         hit (a punch, or a spear jab if you carry a SPEAR)
-B        roll out the tarp: crafting
-SELECT   eat a bucket of chicken
-START    pause (shows memories found and car parts built)
-Menus    (either pad) Up/Down choose, A select, B back. On the tarp: A puts a thing on
+A        pick up the junk under you or in front of you, open a bin bag,
+         dig a dirt mound (with the shovel), put junk in a build spot,
+         trade at the shop counter, lie down on the mattress, drive the
+         parked car, talk to the tramp; otherwise hit (a punch, or your
+         weapon)
+B        throw the newest thing you carry the way you face
+SELECT   roll out the tarp: crafting (SELECT there eats chicken)
+START    the quests page (memories found, quests done)
+Menus    Up/Down choose, A select, B back. On the tarp: A puts a thing on
          or off the tarp, Left/Right pick another recipe when more than
          one fits, START makes it.
 
@@ -60,63 +66,91 @@ Menus    (either pad) Up/Down choose, A select, B back. On the tarp: A puts a th
 TWO PLAYERS (co-op)
 -------------------
 Player 1 is the pink rabbit on pad 1, player 2 the grey rabbit on pad 2,
-on the same screen. Each has their own hearts, fuel, sickness and swing;
-the junk, the chicken, the coins, the car and the memories are shared
-(either can eat the team's chicken with SELECT). START (pause) and B (the
-tarp) work from either pad, and the menus answer to both. Walking off the
-edge takes both of you to the next screen. Each enemy goes for the nearer
-player. With no hearts left you lie OUT COLD for KO_SECONDS, then get up
-with half your hearts; if both are out cold at once, you pass out together
-and wake at the camp without the junk. The status bar shows one row per
-player: hearts, fuel, status, and $ coins (row 1) or J junk C chicken
-(row 2). In 1 player mode either pad plays.
+on the same screen. Each has their own hearts, fuel, sickness, swing,
+weapon and 8 slots of junk; the chicken, the coins, the builds, the quests
+and the memories are shared. Throw junk to your friend: they catch it when
+it flies past them (if they have room). The tarp and the quests page open
+from either pad; the tarp shows the junk of the player who opened it.
+Walking off the edge takes both of you to the next screen. Each enemy goes
+for the nearer player. With no hearts left you lie OUT COLD for
+KO_SECONDS, then get up with half your hearts; if both are out cold at
+once, you pass out together and wake at the camp without your junk. The
+status bar shows one row per player: hearts, fuel, status, J junk, and
+$ coins (row 1) or C chicken (row 2). In 1 player mode either pad plays.
 
 
-HOW IT PLAYS (the GDD ideas being tested)
------------------------------------------
-- No chopping wood: the dump is full of junk lying around. A picks it up.
-  You carry up to 8 things in a plain list (no grid, no sorting).
-  The garbage truck brings all the junk back every night.
-- Shape-based crafting ("the right shape is enough"): every piece of junk
-  has shapes (LONG, BIND, POINT, FLAT, ROUND, SHINY, MOTOR, BOX). Recipes
-  only ask for shapes:
-      SPEAR    LONG+BIND+POINT     broom+tape+screwdriver, branch+wire+key...
-      SHIELD   FLAT+BIND           gulls can't steal, 1 less damage
-      NECKLACE SHINY+BIND          sells well
-      CROWN    SHINY+SHINY+ROUND   sells better
-      DRILL    MOTOR+POINT+BIND    an invention, sells best
-  The tarp lists what you carry with its shapes and shows what the things
-  you put on it would make. A SPEAR or SHIELD works just by carrying it.
+HOW IT PLAYS (the ideas being tested)
+-------------------------------------
+Design rule: every mechanic must be more fun than tedious. No "find the
+4th wheel": anything with the right shape will do.
+
+- The goal: find the 5 memories of your blackout (photo scraps; one is
+  dropped by the excavator). Then the ending.
+- Quests (START shows them): build a SHELTER, make a WEAPON, build a CAR.
+  When all three are done, the better ones open: a BETTER SHELTER, a
+  BETTER WEAPON, a BETTER CAR.
+- Junk tags: every piece of junk has one or two shapes, each with a grade
+  1-3, shown as tags over the junk in front of you: O3 = very round,
+  L2 = fairly long. The shapes: O round, L long, F flat, B bind, P point,
+  E sharp edge, S soft, X box, M motor, $ shiny.
+- Limited hands: you carry 8 things per player. Carrying 6 or more slows
+  you down a little (never a limit). B throws the newest thing: to your
+  friend, at an enemy (it knocks them), or just out of the way.
+- Hidden junk: A opens a bin bag; with the shovel, A digs a dirt mound.
+  What comes out is random (BIN_BAG, DIG_SPOT in config.py), and can be
+  nothing.
+- The tarp (crafting) asks for shapes, not things:
+      WEAPON         LONG+BIND+POINT/SHARP/ROUND
+      BETTER WEAPON  LONG+BIND+BIND+POINT/SHARP+MOTOR/SOFT (after 3 quests)
+      SHIELD         FLAT+BIND           gulls can't steal, 1 less damage
+      NECKLACE       SHINY+BIND          sells well
+      CROWN          SHINY+SHINY+ROUND   sells better
+      DRILL          MOTOR+POINT+BIND    an invention, sells best
+  A weapon is held, not carried, and you see what it is made of: the
+  LONG thing is the shaft, the POINT/SHARP/ROUND thing the head, drawn
+  from their own sprites beside you and out in front when you swing.
+  Better parts hit harder: damage = (shaft grade + head grade) / 2, 1-3;
+  the better weapon adds 1 and breaks the barricades (W).
+- Building at the camp: the shelter and the car stand at the camp, a
+  spot per piece (the dotted squares). Stand on a spot and press A: the
+  best junk you carry with that shape goes in, and a better one swaps out
+  what is there. Every piece shows where it went, so the car's wheels are
+  the tyres (or pot lids) you found. The tags over a spot show the shape
+  it takes and the grade in it ("-" = empty). Filling the first spots
+  finishes the quest; after the first three quests more spots appear,
+  and a full build with grades adding up to BETTER_GRADE is the better
+  one.
+- The shelter decides the morning: without one, half your hearts come
+  back; with one, all of them; the better shelter also fills the tank and
+  makes you GREASY.
+- The better car drives: A on one of its spots takes you to THE FAR END
+  (a screen you can't walk to). A on the parked car there drives home.
 - No starvation clock: chicken is fuel. The fuel bar runs down as you
   walk; empty, you are slow and hit weakly ("TIRED"), but you don't die.
   A bucket fills the bar and makes you fast for a while ("GREASY").
 - The junk shop (camp): today's customer is an alien in some mood; it pays
   each thing's coins plus up to MOOD_PERCENT % more. Buy chicken there.
 - IRL idle, sketched: lie down on the mattress (camp) and give Junkman a
-  job: BUILD THE CAR, MAKE JEWELLERY or JUST SLEEP. He works through the
-  night with the junk you carry and the chicken you have (4 hours of work
-  a bucket, 1 hungry hour, then he naps) and does the best he can. In the
-  morning you read his log. The car is built one part an hour (body,
-  motor, 4 wheels, steering, by shape) and the parts stay at the camp from
-  night to night. On the NES the night passes at once; real time is for
-  the PC game.
-- Memories: three photo scraps (toxic pond, digger pit, alien den) each
-  bring back a memory of the night before.
-- The goal of the prototype: build a working car and get all three
-  memories back. Then the ending.
-- Losing all hearts: you pass out and wake at the camp without your junk.
+  job: MAKE JEWELLERY or JUST SLEEP. He works through the night with the
+  junk you carry and the chicken you have (4 hours of work a bucket, 1
+  hungry hour, then he naps). In the morning you read his log and the
+  garbage truck has brought all the junk back (not the photos). On the
+  NES the night passes at once; real time is for the PC game.
+- Losing all hearts: you pass out and wake at the camp without your junk
+  (you keep your weapon).
 
-The world (3 x 2 screens; walk off an edge to the next):
+The world (walk off an edge to the next; THE FAR END only by car):
 
     JUNK HILLS   THE CAMP     GULL CLIFFS
     TOXIC POND   DIGGER PIT   ALIEN DEN
+                                            THE FAR END
 
 The others:
     RAT        runs at you when you are close, bites, backs off
     GULL       comes for you and steals a random piece of junk (not if
                you carry a SHIELD), then flies off with it
-    EXCAVATOR  mutated digger, 32x32, slow and tough (6 hits); drops its
-               MOTOR when beaten (the motor for the car)
+    EXCAVATOR  mutated digger, 32x32, slow and tough; drops a MOTOR and a
+               photo when beaten
     SHRIMP     radioactive, lives in the slime, bites, makes you sick
     ALIEN      a hairy, colourful flea; hops at you, hugs you: you get
                dizzy (the d-pad is backwards for a few seconds)
@@ -155,8 +189,8 @@ NOT IN THE PROTOTYPE YET
 ------------------------
 - Dropping in or out of 2 players during a game (pick it on the title)
 - Real-time (IRL) idle: the night passes when you lie down
-- A drawn car at the camp; driving it
-- Junk the gulls steal can't be found again
+- Junk the gulls steal can't be found again; junk you throw or drop
+  stays only until you leave the screen
 - Saving (nothing is kept when the power is off)
 - The real music (FamiTracker import)
 
@@ -169,13 +203,17 @@ world.txt          the screens of the dump
 src/main.s         iNES header, start-up, NMI and its write buffer, input,
                    text pages, the main loop
 src/world.s        loading and drawing screens, cells, collision
-src/player.s       walking, edges, fuel, chicken, hearts, slime, A
-src/actors.s       the others' behaviour, hitting and touching, sprites
+src/build.s        the build spots at the camp, the quests, driving
+src/player.s       walking, edges, fuel, chicken, hearts, slime, A,
+                   bags and digging, throwing
+src/actors.s       the others' behaviour, flying junk, hitting and
+                   touching, sprites (the weapon from its parts, the tags)
 src/hud.s          the status bar and messages
 src/tarp.s         crafting
 src/shop.s         the junk shop
 src/night.s        the mattress, the night's work and its log
-src/story.s        title, intro, memories, passing out, pause, ending
+src/story.s        title, intro, memories, passing out, quests page,
+                   ending
 src/sound.s        sound effects and music player
 tools/asm6502.py   the assembler
 tools/art.py       graphics as text

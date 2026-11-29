@@ -25,11 +25,17 @@ ex_i:    .res 1
     sta chicken
     lda #0
     sta coins
-    sta carry_n
     sta memories
-    sta car_parts
+    sta quests
+    sta shovel
+    sta photos
     sta tramp_i
     sta cur_p
+    lda #$FF            ; the build sites are empty
+    ldx #31
+:   sta sock_item,x
+    dex
+    bpl :-
     lda #<fresh_player
     sta both_fn
     lda #>fresh_player
@@ -54,6 +60,9 @@ ex_i:    .res 1
     sta swing_id
     lda #DIR_DOWN
     sta pdir
+    lda #0
+    sta carry_n
+    sta wp_kind
     ; on into revive
 .endproc
 ; full hearts, no sickness, not swinging (for_both)
@@ -147,18 +156,23 @@ no:
     lda #ST_PLAY
     sta state
     jsr screen_msg
-    jmp draw_screen
+    jsr draw_screen
+    lda q_late          ; quests done in the menu
+    beq :+
+    ldx #0
+    stx q_late
+    jmp quest_news
+:   rts
 .endproc
 
 .proc play_frame
-    lda pad_new
+    lda cur_p           ; back from a menu player 2 opened: player 1 in px...
+    beq :+
+    jsr swap_players
+:   lda pad_new
     and #PAD_START
     beq :+
     jmp pause_game
-:   lda pad_new
-    and #PAD_B
-    beq :+
-    jmp enter_tarp
 :   lda #0
     sta moved
     lda two_p
@@ -179,6 +193,9 @@ no:
     sta pad_new
     jsr swap_players
     jsr player_turn
+    lda state           ; player 2 opened a menu: it shows player 2's junk
+    cmp #ST_PLAY
+    bne done
     jsr swap_players
     jmp both
 solo:
@@ -208,7 +225,11 @@ done:
 :   lda pad_new
     and #PAD_SELECT
     beq :+
-    jsr eat_chicken
+    jmp enter_tarp
+:   lda pad_new
+    and #PAD_B
+    beq :+
+    jsr throw
 :   lda pad_new
     and #PAD_A
     beq :+
@@ -268,7 +289,7 @@ moving:
     bmi :+
     lda #DIR_DOWN
     sta pdir
-    bne :++
+    beq :++
 :   lda #DIR_UP
     sta pdir
 :   lda step_dx
@@ -287,6 +308,11 @@ speed:
 :   ldx greasy
     beq :+
     lda #SPEED_GREASY
+:   ldx carry_n         ; a heavy load: a little slower, never stuck
+    cpx #HEAVY_LOAD
+    bcc :+
+    sec
+    sbc #HEAVY_SLOW
 :   ldx toxic_t         ; wading through slime
     beq :+
     lsr a
@@ -804,17 +830,53 @@ swing:
 :   sta fuel
     jsr hud_row1
     lda #SFX_SWING
-    jmp sfx
+    jsr sfx
+    ldx pdir            ; a barricade in front?
+    lda px
+    clc
+    adc look_x,x
+    tay
+    lda py
+    clc
+    adc look_y,x
+    sta tmp
+    tya
+    tax
+    ldy tmp
+    jsr cell_at
+    bcs :+
+    cmp #T_ITEM + I_BARRICADE
+    bne :+
+    lda wp_kind
+    cmp #2
+    bne weak
+    stx tmp+3
+    jsr mark_picked
+    ldx tmp+3
+    lda #T_GROUND
+    jsr set_cell
+    lda #SFX_KILL
+    jsr sfx
+    jsr sayi
+    .byte "CRASH! THE BARRICADE BREAKS.", 0
+:   rts
+weak:
+    jsr sayi
+    .byte "TOO TOUGH. A BETTER WEAPON?", 0
+    rts
 .endproc
 look_x: .byte 8, 8, $FC, 20
 look_y: .byte 22, 2, 12, 12
 
-; do what cell at pixel X, Y offers: junk, the shop, the mattress.
-; carry set if something happened
+; do what cell at pixel X, Y offers: junk, a build spot, the shop, the
+; mattress, the parked car. carry set if something happened
 .proc use_cell
     jsr cell_at
     bcs no
-    cmp #T_ITEM
+    cmp #$80
+    bcc :+
+    jmp use_socket
+:   cmp #T_ITEM
     bcc :+
     jmp pick_up
 :   jsr cell_flags
@@ -826,8 +888,14 @@ look_y: .byte 22, 2, 12, 12
     rts
 :   tya
     and #F_BED
-    beq no
+    beq :+
     jsr enter_bed
+    sec
+    rts
+:   tya
+    and #F_CAR
+    beq no
+    jsr drive_home
     sec
     rts
 no:
@@ -835,7 +903,7 @@ no:
     rts
 .endproc
 
-; pick up the junk A in cell X; carry set
+; pick up the junk A in cell X (or open it, dig it ...); carry set
 .proc pick_up
     sec
     sbc #T_ITEM
@@ -859,9 +927,91 @@ no:
     rts
 photo:
     cmp #I_PHOTO
-    bne junk
+    bne shov
+    lda tmp+3           ; which photo: it is found once, for good
+    jsr find_photo
+    bcs :+
+    ldx #NUM_ROM_PHOTOS ; the one the digger dropped
+:   lda bit_mask,x
+    ora photos
+    sta photos
     jsr take
     jsr show_memory
+    sec
+    rts
+shov:
+    cmp #I_SHOVEL
+    bne bag
+    lda #1
+    sta shovel
+    jsr take
+    jsr sayi
+    .byte "A SHOVEL! A ON DIRT MOUNDS.", 0
+    sec
+    rts
+bag:
+    cmp #I_BIN_BAG
+    bne dig
+    ldx #<bag_items
+    ldy #>bag_items
+    lda #NUM_BAG
+    jsr hidden
+    jsr msg_clear
+    lda got
+    cmp #$FF
+    bne :+
+    jsr stri
+    .byte "THE BAG IS EMPTY.", 0
+    jmp msg_show
+:   jsr stri
+    .byte "IN THE BAG: ", 0
+    jmp found
+dig:
+    cmp #I_DIG_SPOT
+    beq :+
+    jmp barr
+:
+    lda shovel
+    bne :+
+    lda #SFX_DENY
+    jsr sfx
+    jsr sayi
+    .byte "A DIRT MOUND. NEEDS A SHOVEL.", 0
+    sec
+    rts
+:   ldx #<dig_items
+    ldy #>dig_items
+    lda #NUM_DIG
+    jsr hidden
+    jsr msg_clear
+    lda got
+    cmp #$FF
+    bne :+
+    jsr stri
+    .byte "YOU DIG. NOTHING THERE.", 0
+    jmp msg_show
+:   jsr stri
+    .byte "YOU DIG UP: ", 0
+found:
+    lda got
+    jsr msg_item
+    jsr stri
+    .byte " ", 0
+    lda got
+    jsr msg_shapes
+    jsr msg_show
+    sec
+    rts
+barr:
+    cmp #I_BARRICADE
+    bne junk
+    lda wp_kind         ; the better weapon: swing at it
+    cmp #2
+    bne :+
+    clc
+    rts
+:   jsr sayi
+    .byte "A BETTER WEAPON BREAKS THIS.", 0
     sec
     rts
 junk:
@@ -871,7 +1021,7 @@ junk:
     lda #SFX_DENY
     jsr sfx
     jsr sayi
-    .byte "TOO MUCH JUNK. B: THE TARP", 0
+    .byte "HANDS FULL. B THROWS JUNK.", 0
     sec
     rts
 :   tax
@@ -886,12 +1036,42 @@ junk:
     lda got
     jsr msg_item
     jsr stri
-    .byte ": ", 0
+    .byte " ", 0
     lda got
     jsr msg_shapes
     jsr msg_show
     sec
     rts
+.endproc
+
+; a bin bag or a dig spot (cell tmp+3) opens: one of the A things in the
+; list at X (lo), Y (hi) comes out. got = it, $FF = nothing
+.proc hidden
+    stx ptr2
+    sty ptr2+1
+    sta tmp+4
+    lda #SFX_PICKUP
+    jsr sfx
+    ldx tmp+3           ; opened until the garbage truck comes
+    jsr mark_picked
+    jsr random
+:   cmp tmp+4
+    bcc :+
+    sec
+    sbc tmp+4
+    jmp :-
+:   tay
+    lda (ptr2),y
+    sta got
+    cmp #$FF
+    bne :+
+    lda #T_GROUND
+    bne put
+:   clc
+    adc #T_ITEM
+put:
+    ldx tmp+3
+    jmp set_cell
 .endproc
 
 ; the junk in cell tmp+3 is gone from the ground
@@ -905,7 +1085,7 @@ junk:
     jmp set_cell
 .endproc
 
-; the hit box of the swing (empty when not swinging): the spear reaches
+; the hit box of the swing (empty when not swinging): a weapon reaches
 ; further than a punch
 .proc swing_box
     lda swing_t
@@ -914,11 +1094,10 @@ junk:
     sta hb_x0
     sta hb_x1
     rts
-:   ldy #8
-    lda #I_SPEAR
-    jsr has_item
-    bcc :+
-    ldy #18
+:   ldy #8              ; a punch, or the weapon's head
+    lda wp_kind
+    beq :+
+    ldy #32
 :   sty tmp
     lda pdir
     cmp #DIR_DOWN
@@ -1000,16 +1179,89 @@ right:
     rts
 .endproc
 
-; the damage of a hit: spear or fist; tired hits are weak
+; the damage of a hit: the weapon or a fist; tired hits are weak
 .proc hit_damage
     lda fuel
     beq weak
-    lda #I_SPEAR
-    jsr has_item
-    bcc weak
-    lda #SPEAR_DAMAGE
+    lda wp_kind
+    beq weak
+    lda wp_dmg
     rts
 weak:
     lda #PUNCH_DAMAGE
+    rts
+.endproc
+
+; ---------------------------------------------------------------- throwing
+
+; B: the newest thing you carry flies the way you face
+.proc throw
+    lda swing_t
+    bne no
+    ldx carry_n
+    beq no
+    ldy #MAX_ACT - 1    ; a free place among the others
+:   lda a_type,y
+    beq free
+    dey
+    bpl :-
+no:
+    rts
+free:
+    dex
+    lda carry,x
+    sta a_hp,y          ; what flies
+    jsr drop_slot       ; (Y kept)
+    lda #A_THROWN
+    sta a_type,y
+    lda px
+    sta a_x,y
+    lda py
+    sta a_y,y
+    ldx pdir
+    lda throw_dx,x
+    sta a_dx,y
+    lda throw_dy,x
+    sta a_dy,y
+    lda #THROW_FRAMES
+    sta a_t,y
+    lda cur_p           ; who threw it
+    sta a_hit,y
+    lda #0
+    sta a_st,y
+    sta a_flash,y
+    sta a_hop,y
+    sta a_face,y
+    jsr hud_row3
+    lda #SFX_SWING
+    jmp sfx
+.endproc
+throw_dx: .byte 0, 0, $FC, 4
+throw_dy: .byte 4, $FC, 0, 0
+
+; give item A to player Y (0 or 1): carry set if they had room
+.proc give_item
+    sta tmp+6
+    cpy cur_p
+    bne other
+    ldx carry_n
+    cpx #CARRY_MAX
+    bcs no
+    sta carry,x
+    inc carry_n
+    jsr hud_row3
+    sec
+    rts
+other:
+    ldx p2_save + (carry_n - px)
+    cpx #CARRY_MAX
+    bcs no
+    sta p2_save + (carry - px),x
+    inc p2_save + (carry_n - px)
+    jsr hud_row3
+    sec
+    rts
+no:
+    clc
     rts
 .endproc

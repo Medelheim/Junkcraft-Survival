@@ -55,12 +55,15 @@ F_TOXIC = 2
 F_MOULD = 4
 F_SHOP  = 8
 F_BED   = 16
+F_CAR   = 32
+F_SOCK  = 64
 
 MAP_W    = 16
 MAP_H    = 13
 MAP_TOP  = 32           ; pixel y of map row 0 (under the status bar)
 MAX_ACT  = 6
 VB_SIZE  = 192
+VB_LIMIT = 100          ; bytes written in one vblank, at most
 
 ; screens of the main loop
 ST_TITLE = 0
@@ -71,6 +74,14 @@ ST_SHOP  = 4
 ST_BED   = 5
 ST_PAUSE = 6
 ST_END   = 7
+
+Q_SHELTER  = 1
+Q_WEAPON   = 2
+Q_CAR      = 4
+Q_FIRST3   = 7          ; all three: the better ones open
+Q_BSHELTER = 8
+Q_BWEAPON  = 16
+Q_BCAR     = 32
 
 .segment "ZEROPAGE"
 nmi_count:  .res 1
@@ -114,8 +125,15 @@ hb_x0:      .res 1      ; the swing's hit box (see swing_box)
 hb_y0:      .res 1
 hb_x1:      .res 1
 hb_y1:      .res 1
+carry_n:    .res 1      ; the junk this player carries, newest last
+carry:      .res 8
+wp_kind:    .res 1      ; the weapon in hand: 0 none, 1 weapon, 2 better
+wp_shaft:   .res 1      ; the items it is made of (shown as their sprites)
+wp_head:    .res 1
+wp_extra:   .res 1      ; $FF none
+wp_dmg:     .res 1
 pb_end:
-PB_SIZE = 22            ; = pb_end - px (count again when adding one)
+PB_SIZE = 36            ; = pb_end - px (count again when adding one)
 ; shared by both players
 cur_p:      .res 1      ; whose block is in px...: 0 or 1
 two_p:      .res 1      ; 1 = two players
@@ -128,9 +146,10 @@ tgt_y:      .res 1
 moved:      .res 1      ; walked into another screen this frame
 chicken:    .res 1
 coins:      .res 1      ; 0-255
-carry_n:    .res 1
 memories:   .res 1
-car_parts:  .res 1      ; one bit per CAR_PARTS entry, built at the camp
+quests:     .res 1      ; Q_* bits: the quests done
+shovel:     .res 1      ; 1 = the team has a shovel
+photos:     .res 1      ; the photos found (bit = photo_scr index; last = the digger's)
 tramp_i:    .res 1
 msg_t:      .res 1
 hud_dirty:  .res 1
@@ -183,7 +202,6 @@ oam: .res 256
 vbuf:      .res VB_SIZE
 map:       .res MAP_W * MAP_H
 attr:      .res 64
-carry:     .res 8
 picked_lo: .res 32      ; junk picked up, one bit per junk letter of a screen
 picked_hi: .res 32
 msg_buf:   .res 30
@@ -206,6 +224,7 @@ a_anim:  .res MAX_ACT
 a_hop:   .res MAX_ACT   ; aliens: height of the jump
 bed_x:   .res 1
 bed_y:   .res 1
+sock_item: .res 32      ; what is in each build spot ($FF = nothing)
 p2_save: .res PB_SIZE  ; the other player (see swap_players)
 both_fn: .res 2       ; for_both calls this for each player
 
@@ -352,7 +371,7 @@ sound:
     adc vb_len
     adc #4
     bcs full
-    cmp #VB_SIZE
+    cmp #VB_LIMIT       ; what fits in one vblank, next to the sprite DMA
     bcc :+
 full:
     lda ppu_busy        ; no room: let this frame's buffer go out first
@@ -694,6 +713,7 @@ done:
 ; ---------------------------------------------------------------- modules
 
 .include "world.s"
+.include "build.s"
 .include "player.s"
 .include "actors.s"
 .include "hud.s"

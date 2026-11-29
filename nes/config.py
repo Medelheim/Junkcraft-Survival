@@ -14,6 +14,8 @@ HP_MAX = 5              # hearts
 SPEED = 20              # walking
 SPEED_TIRED = 9         # with an empty fuel bar
 SPEED_GREASY = 30       # for a while after eating chicken
+HEAVY_LOAD = 6          # carrying this many things or more ...
+HEAVY_SLOW = 3          # ... takes this off the speed (a little, never a limit)
 GREASY_SECONDS = 8
 
 FUEL_MAX = 64           # the fuel bar (8 blocks of 8)
@@ -23,10 +25,9 @@ FUEL_SWING = 1          # fuel per attack
 CHICKEN_FUEL = 64       # a bucket of chicken fills this much
 CHICKEN_START = 1       # buckets you wake up with
 CHICKEN_MAX = 9
-CARRY_MAX = 8           # junk you can carry (no grid, no sorting: a list)
+CARRY_MAX = 8           # junk each player can carry (a list, newest last)
 
 PUNCH_DAMAGE = 1
-SPEAR_DAMAGE = 2        # with a SPEAR in the junk you carry
 SWING_FRAMES = 12       # how long an attack lasts
 HURT_FRAMES = 60        # blinking, can't be hurt again
 TOXIC_FRAMES = 50       # frames in toxic slime per lost heart
@@ -49,56 +50,120 @@ ENEMIES = {
 
 # ---------------------------------------------------------------- junk
 #
-# SHAPES: what a thing is good for. Crafting only asks for shapes, never for
-# a named thing ("the right shape is enough"). At most 8 shapes.
-SHAPES = ['LONG', 'BIND', 'POINT', 'FLAT', 'ROUND', 'SHINY', 'MOTOR', 'BOX']
+# SHAPES: what a thing is good for. Everything asks for shapes, never for a
+# named thing ("the right shape is enough": anything ROUND is a wheel).
+# (name up to 5 letters, its tag letter). The tag letter shows over junk
+# with the grade (O3 = a grade 3 ROUND thing), and draws the build sites.
+SHAPES = [
+    ('ROUND', 'O'),     # wheels, lids, club heads
+    ('LONG',  'L'),     # poles, handles, shafts, steering
+    ('FLAT',  'F'),     # roofs, walls, doors, shields
+    ('BIND',  'B'),     # holds the other pieces together
+    ('POINT', 'P'),     # spear tips
+    ('SHARP', 'E'),     # blades (an Edge)
+    ('SOFT',  'S'),     # bedding, seats, grips
+    ('BOX',   'X'),     # car body, cabin, storage
+    ('MOTOR', 'M'),     # makes a car drive, powers a weapon
+    ('SHINY', '$'),     # sells well
+]
 
-# ITEMS: name (up to 11 letters), its shapes, coins at the shop (before the
+# ITEMS: name (up to 11 letters), its shapes with grades 1-3 (1 makes do,
+# 2 is decent, 3 is the real thing), coins at the shop (before the
 # customer's mood), the letter in world.txt ('' = can't be placed, only
 # made), and its picture in tools/art.py.
-# CHICKEN and PHOTO are special: chicken goes to the bucket counter, a photo
-# scrap brings back a memory.
+# Special ones (they do something when you press A on them): CHICKEN
+# (to the bucket counter), PHOTO (a memory), SHOVEL (lets you dig), BIN BAG
+# (open it: junk inside), DIG SPOT (dig it with the shovel), BARRICADE (a
+# better weapon breaks it).
 ITEMS = [
-    ('BROOM',       'LONG',             0, 'b', 'broom'),
-    ('BRANCH',      'LONG',             0, 'r', 'branch'),
-    ('PIPE',        'LONG',             1, 'p', 'pipe'),
-    ('TAPE',        'BIND',             1, 't', 'tape'),
-    ('WIRE',        'BIND',             1, 'w', 'wire'),
-    ('SHOELACE',    'BIND',             0, 'l', 'shoelace'),
-    ('SCREWDRIVER', 'POINT',            1, 'd', 'screwdriver'),
-    ('KEY',         'POINT SHINY',      1, 'k', 'key'),
-    ('FORK',        'POINT SHINY',      1, 'f', 'fork'),
-    ('PIZZA BOX',   'FLAT BOX',         0, 'z', 'pizzabox'),
-    ('HUBCAP',      'ROUND SHINY',      2, 'h', 'hubcap'),
-    ('TYRE',        'ROUND',            0, 'o', 'tyre'),
-    ('PRAM WHEEL',  'ROUND',            1, 'e', 'pramwheel'),
-    ('BOTTLE CAP',  'ROUND SHINY',      1, 'c', 'cap'),
-    ('SODA CAN',    'SHINY',            1, 'a', 'can'),
-    ('CRATE',       'BOX FLAT',         0, 'x', 'crate'),
-    ('TROLLEY',     'BOX ROUND',        2, 'y', 'trolley'),
-    ('MOTOR',       'MOTOR',            4, 'm', 'motor'),
-    ('BLENDER',     'MOTOR POINT',      2, 'n', 'blender'),
+    ('TYRE',        'ROUND3',           0, 'o', 'tyre'),
+    ('HUBCAP',      'ROUND2 SHINY2',    2, 'h', 'hubcap'),
+    ('PRAM WHEEL',  'ROUND2',           1, 'e', 'pramwheel'),
+    ('POT LID',     'ROUND1 FLAT1',     0, 'i', 'potlid'),
+    ('BOTTLE CAP',  'ROUND1 SHINY1',    1, 'c', 'cap'),
+    ('PIPE',        'LONG3',            1, 'p', 'pipe'),
+    ('BROOM',       'LONG2 SOFT1',      0, 'b', 'broom'),
+    ('BRANCH',      'LONG1',            0, 'r', 'branch'),
+    ('WIRE',        'BIND3',            1, 'w', 'wire'),
+    ('TAPE',        'BIND2',            1, 't', 'tape'),
+    ('SHOELACE',    'BIND1',            0, 'l', 'shoelace'),
+    ('SCREWDRIVER', 'POINT2',           1, 'd', 'screwdriver'),
+    ('FORK',        'POINT1 SHINY1',    1, 'f', 'fork'),
+    ('KEY',         'POINT1 SHINY1',    1, 'k', 'key'),
+    ('SAW BLADE',   'SHARP3 ROUND1',    2, 'v', 'sawblade'),
+    ('KNIFE',       'SHARP2 POINT1',    1, 'j', 'knife'),
+    ('CAR DOOR',    'FLAT3',            1, 'q', 'cardoor'),
+    ('PIZZA BOX',   'FLAT1 BOX1',       0, 'z', 'pizzabox'),
+    ('CRATE',       'BOX2 FLAT2',       0, 'x', 'crate'),
+    ('TROLLEY',     'BOX3 ROUND2',      2, 'y', 'trolley'),
+    ('CUSHION',     'SOFT2',            1, 'u', 'cushion'),
+    ('MOTOR',       'MOTOR3',           4, 'm', 'motor'),
+    ('BLENDER',     'MOTOR1 SHARP1',    2, 'n', 'blender'),
+    ('SODA CAN',    'SHINY1',           1, 'a', 'can'),
     # made on the tarp
-    ('SPEAR',       'LONG POINT',       3, '', ''),
-    ('SHIELD',      'FLAT',             3, '', ''),
-    ('NECKLACE',    'SHINY BIND',       8, '', ''),
-    ('CROWN',       'SHINY ROUND',     14, '', ''),
-    ('DRILL',       'MOTOR POINT',     18, '', ''),
+    ('SHIELD',      'FLAT2',            3, '', 'shield'),
+    ('NECKLACE',    'SHINY2 BIND1',     8, '', 'necklace'),
+    ('CROWN',       'SHINY3 ROUND1',   14, '', 'crown'),
+    ('DRILL',       'MOTOR2 POINT2',   18, '', 'drill'),
     # special
     ('CHICKEN',     '',                 0, 'K', 'chicken'),
     ('PHOTO',       '',                 0, '?', 'photo'),
+    ('SHOVEL',      '',                 0, 'P', 'shovel'),
+    ('BIN BAG',     '',                 0, 'B', 'binbag'),
+    ('DIG SPOT',    '',                 0, 'D', 'digspot'),
+    ('BARRICADE',   '',                 0, 'W', 'barricade'),
 ]
 
+# what a bin bag or a dig spot can hold (one is picked at random; NOTHING =
+# empty). Put a name twice to make it more likely.
+BIN_BAG = ['TAPE', 'SHOELACE', 'CUSHION', 'POT LID', 'SODA CAN', 'BOTTLE CAP',
+           'FORK', 'CHICKEN', 'KNIFE', 'PIZZA BOX', 'WIRE', 'NOTHING']
+DIG_SPOT = ['KEY', 'SAW BLADE', 'HUBCAP', 'PIPE', 'SCREWDRIVER', 'BLENDER',
+            'WIRE', 'TYRE', 'NOTHING', 'NOTHING']
+
 # RECIPES: what the tarp makes, and the shapes it needs. Any junk with the
-# right shapes will do; one thing fills one shape. When more than one recipe
-# fits what is on the tarp, Left/Right choose.
+# right shapes will do; one thing fills one shape; A/B means either.
+# WEAPON and BETTER WEAPON are special: you hold them (they don't take a
+# slot), and they look like the junk they are made of. The LONG thing is
+# the shaft, the POINT/SHARP/ROUND thing the head. Damage = (the grades of
+# the shaft and the head) / 2, at least 1, at most 3; the better weapon
+# hits 1 harder, and breaks barricades. BETTER WEAPON only after the first
+# three quests.
 RECIPES = [
-    ('SPEAR',    'LONG BIND POINT'),     # hits harder and further
-    ('SHIELD',   'FLAT BIND'),           # gulls can't steal, 1 less damage
-    ('NECKLACE', 'SHINY BIND'),          # jewellery for the shop
-    ('CROWN',    'SHINY SHINY ROUND'),   # fancy jewellery
-    ('DRILL',    'MOTOR POINT BIND'),    # an invention for the shop
+    ('WEAPON',        'LONG BIND POINT/SHARP/ROUND'),
+    ('BETTER WEAPON', 'LONG BIND BIND POINT/SHARP MOTOR/SOFT'),
+    ('SHIELD',        'FLAT BIND'),          # gulls can't steal, 1 less damage
+    ('NECKLACE',      'SHINY BIND'),         # jewellery for the shop
+    ('CROWN',         'SHINY SHINY ROUND'),  # fancy jewellery
+    ('DRILL',         'MOTOR POINT BIND'),   # an invention for the shop
 ]
+
+# ---------------------------------------------------------------- building
+# The shelter and the car are built where they stand, at the camp, a piece
+# at a time: stand on a spot and press A and the best junk you carry with
+# that shape goes in (a better one swaps out what is there). Each piece
+# shows as itself: the tyres you use are the car's wheels.
+# grid: the build site, a letter per cell (the tag letters of SHAPES).
+# Capitals are the first quest; small letters open later, for the better
+# version. '.' = no piece there. at = the top left cell on BUILD_SCREEN.
+BUILD_SCREEN = 'THE CAMP'
+# the better car drives you here (and its parked car drives you back)
+FAR_SCREEN = 'THE FAR END'
+BUILDS = {
+    'SHELTER': dict(at=(9, 1), grid=['fFf',
+                                     'LBL',
+                                     'bsx']),
+    'CAR':     dict(at=(11, 8), grid=['OfO',
+                                     'LXB',
+                                     'OmO']),
+}
+# the better shelter and car: every piece in, and the grades add up to this
+BETTER_GRADE = {'SHELTER': 14, 'CAR': 20}
+
+# throwing: B throws the newest thing you carry. It flies over the junk
+# piles, hits whatever it lands on, and in a 2 player game the other
+# player catches it when it flies past.
+THROW_FRAMES = 24       # how long it flies (4 pixels a frame)
 
 # ---------------------------------------------------------------- the junk shop
 
@@ -123,17 +188,6 @@ NIGHT_START = 20        # 8 PM (24-hour clock)
 NIGHT_HOURS = 11        # until 7 AM
 HOURS_PER_BUCKET = 4    # each bucket of chicken is 4 hours of work
 HOURS_HUNGRY = 1        # he works this long with no chicken, then naps
-
-# the car: each part takes one hour and one thing with the right shape
-CAR_PARTS = [
-    ('BODY',     'BOX'),
-    ('MOTOR',    'MOTOR'),
-    ('WHEEL 1',  'ROUND'),
-    ('WHEEL 2',  'ROUND'),
-    ('WHEEL 3',  'ROUND'),
-    ('WHEEL 4',  'ROUND'),
-    ('STEERING', 'LONG'),
-]
 
 # ---------------------------------------------------------------- music
 # Placeholder tunes until the real ones come from FamiTracker.
@@ -213,7 +267,7 @@ PALETTES = [
     [0x07, 0x09, 0x1A, 0x2A],   # BG2 toxic slime, mould, grass
     [0x07, 0x06, 0x16, 0x38],   # BG3 red and gold: chicken, shop, shiny things
     [0x0F, 0x0F, 0x25, 0x36],   # SP0 Junkman in his pink rabbit costume
-    [0x0F, 0x0F, 0x10, 0x28],   # SP1 rats, the excavator (yellow), the spear
+    [0x0F, 0x0F, 0x10, 0x28],   # SP1 rats, the excavator (yellow), junk
     [0x0F, 0x0F, 0x10, 0x30],   # SP2 gulls, the tramp
     [0x0F, 0x0F, 0x24, 0x2A],   # SP3 aliens (pink fur), shrimps (glowing)
 ]
@@ -225,7 +279,7 @@ TITLE_LINES = [
     '',
     '     JUNKYARD  SURVIVAL',
     '',
-    '      NES PROTOTYPE 0.2',
+    '      NES PROTOTYPE 0.3',
     '',
     '',
     '',
@@ -238,22 +292,21 @@ TITLE_LINES = [
 
 INTRO = [
     'YOU WAKE UP ON A GARBAGE',
-    'DUMP. YOUR HEAD IS POUNDING.',
+    'DUMP IN A PINK RABBIT',
+    "COSTUME FROM LAST NIGHT'S",
+    'PARTY. YOU REMEMBER NOTHING.',
     '',
-    'YOU ARE STILL WEARING A PINK',
-    'RABBIT COSTUME FROM LAST',
-    "NIGHT'S PARTY.",
+    'FIND THE 5 MEMORIES OF YOUR',
+    'BLACKOUT. BUILD A SHELTER, A',
+    'WEAPON AND A CAR FROM JUNK.',
     '',
-    'YOU REMEMBER NOTHING.',
+    'A  PICK UP / USE / HIT',
+    'B  THROW THE NEWEST JUNK',
+    'SELECT THE TARP: CRAFT, EAT',
+    'START  QUESTS',
+    'ON A BUILD SPOT A PUTS THE',
+    'BEST PIECE IN.',
     '',
-    'THE DUMP IS YOUR HOME NOW.',
-    'EVERYTHING HERE IS BUILDING',
-    'MATERIAL.',
-    '',
-    'A PICK UP / HIT / TALK',
-    'B ROLL OUT THE TARP (CRAFT)',
-    'SELECT EAT CHICKEN',
-    'START PAUSE',
     'PAD 2: A FRIEND, GREY RABBIT',
 ]
 
@@ -268,7 +321,7 @@ MEMORIES = [
      'SOMEONE HANDS YOU A DRINK.',
      'THEN ANOTHER ONE.',
      '',
-     '(MEMORY 1 OF 3)'],
+     '(MEMORY 1 OF 5)'],
     ['A MEMORY COMES BACK...',
      '',
      'A CARD TABLE. A BIG MAN IN',
@@ -278,7 +331,16 @@ MEMORIES = [
      'HOUSE ON THE TABLE.',
      '"DOUBLE OR NOTHING."',
      '',
-     '(MEMORY 2 OF 3)'],
+     '(MEMORY 2 OF 5)'],
+    ['A MEMORY COMES BACK...',
+     '',
+     'THE BEAR TURNS HIS CARDS.',
+     'THE ROOM GOES QUIET.',
+     '',
+     'HE PUTS YOUR KEYS IN HIS',
+     'POCKET AND LAUGHS.',
+     '',
+     '(MEMORY 3 OF 5)'],
     ['A MEMORY COMES BACK...',
      '',
      'MORNING. YOUR FAMILY ON THE',
@@ -289,21 +351,30 @@ MEMORIES = [
      '',
      'YOU LOST THE HOUSE.',
      '',
-     '(MEMORY 3 OF 3)'],
+     '(MEMORY 4 OF 5)'],
+    ['A MEMORY COMES BACK...',
+     '',
+     'YOU WALK ALL DAY. YOU CLIMB',
+     'INTO A SKIP TO SLEEP.',
+     '',
+     'A TRUCK. A CRASH. DARKNESS.',
+     'THEN THE DUMP.',
+     '',
+     'ON THE BAGS: AN ADDRESS',
+     'BY THE SEA.',
+     '',
+     '(MEMORY 5 OF 5)'],
 ]
 
-# when the car works and all memories are back
+# when all 5 memories are back
 ENDING = [
-    'THE JUNK CAR COUGHS, SPITS',
-    'AND STARTS.',
-    '',
-    'YOU KNOW WHAT HAPPENED NOW.',
+    'NOW YOU REMEMBER EVERYTHING.',
     'YOU KNOW WHERE THEY WENT.',
     '',
-    'YOU DRIVE OUT OF THE DUMP',
-    'IN A PINK RABBIT COSTUME,',
-    'WITH A BUCKET OF CHICKEN',
-    'ON THE PASSENGER SEAT.',
+    'YOU FILL THE JUNK CAR WITH',
+    'CHICKEN AND DRIVE OUT OF THE',
+    'DUMP IN A PINK RABBIT',
+    'COSTUME, TOWARDS THE SEA.',
     '',
     'TO BE CONTINUED...',
     '',
@@ -311,9 +382,6 @@ ENDING = [
     '  THE NES PROTOTYPE OF',
     '   JUNKYARD SURVIVAL',
 ]
-
-# the car is ready but memories are missing
-CAR_NOT_YET = 'IT WORKS. BUT WHERE TO GO?'
 
 # when you lose your last heart
 PASS_OUT = [
@@ -330,13 +398,15 @@ PASS_OUT = [
 # the tramp's lines (A next to him), up to 30 letters each
 TRAMP_LINES = [
     'TRAMP: RIGHT SHAPE IS ENOUGH.',
-    'TRAMP: LONG+BIND+POINT=SPEAR.',
+    'TRAMP: ANYTHING ROUND ROLLS.',
+    'TRAMP: O3 BEATS O1. GRADES!',
     'TRAMP: GULLS LOVE YOUR JUNK.',
-    'TRAMP: SHIELDS STOP GULLS.',
+    'TRAMP: BAGS HIDE GOOD STUFF.',
+    'TRAMP: DIG WITH A SHOVEL.',
     'TRAMP: DIGGER HAS A MOTOR...',
     'TRAMP: ALIENS PAY FOR BLING.',
-    'TRAMP: SLEEP, HE BUILDS ON.',
-    'TRAMP: A CAR NEEDS 4 WHEELS.',
+    'TRAMP: A ROOF HEALS YOU.',
+    'TRAMP: THE FAR END? DRIVE.',
 ]
 
 
@@ -348,13 +418,13 @@ TRAMP_LINES = [
 WEB_PAGE = {
     'id': 'junkyard-survival',
     'title': 'JUNKYARD SURVIVAL',
-    'tagline': 'Junk-crafting survival on the dump \u00b7 NES prototype 0.2',
+    'tagline': 'Junk-crafting survival on the dump \u00b7 NES prototype 0.3',
     'players': '1-2 (co-op)',
     'about': [
         'You wake up on a garbage dump in a pink rabbit costume and remember '
         'nothing. Pick up junk, lay it out on the tarp and make things from '
-        'their shapes, sell them to the alien customers in the junk shop, '
-        'and build a car one part a night.',
+        'their shapes, build a shelter, a weapon and a car from whatever has '
+        'the right shape, and find the 5 memories of your blackout.',
         'Two players: choose 2 PLAYERS on the title. Player 2 is the grey '
         'rabbit on the second pad (or the I J K L keys), or a friend online.',
         'A mechanics sketch for a 3D PC game. Swedish working title: '

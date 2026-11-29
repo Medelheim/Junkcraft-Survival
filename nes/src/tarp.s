@@ -1,7 +1,8 @@
-; The tarp: Junkman rolls it out wherever he stands (B) and lays junk on
-; it. Recipes ask for shapes, not for things: any junk with the right
-; shape fills a slot ("the right shape is enough"). The others wait while
-; you build.
+; The tarp: Junkman rolls it out wherever he stands (SELECT) and lays
+; junk on it. Recipes ask for shapes, not for things: any junk with the
+; right shape fills a slot ("the right shape is enough"). The others wait
+; while you build. A weapon is held, not carried, and is drawn from the
+; sprites of the junk it is made of.
 ;
 ;   rows 6-13  what you carry: [ ] on the tarp or not, the name, the shapes
 ;   row 16     what it makes (Left/Right when more than one recipe fits)
@@ -11,10 +12,13 @@ LIST_ROW = 6
 RESULT_ROW = 16
 
 .segment "BSS"
-sel_sh:  .res 4         ; the shapes of the things on the tarp
-need:    .res 4         ; the shapes a recipe asks for
+sel_it:  .res 5         ; the things on the tarp
+need_lo: .res 5         ; the shapes a recipe asks for, per slot
+need_hi: .res 5
+ord:     .res 5         ; the thing in each slot, for the recipe that fits
 sel_n:   .res 1
-made:    .res 1         ; $FF, or what you just made
+made:    .res 1         ; $FF, or the recipe you just made
+tp_r:    .res 1
 
 .segment "CODE"
 
@@ -42,7 +46,30 @@ made:    .res 1         ; $FF, or what you just made
     lda #2
     ldy #2
     jsr print_at
-    lda carry_n
+    lda two_p
+    beq :+
+    lda #<str_player
+    sta ptr
+    lda #>str_player
+    sta ptr+1
+    lda #4
+    ldy #2
+    jsr print_at
+    lda cur_p           ; its number
+    clc
+    adc #'1'
+    pha
+    lda #4
+    ldy #9
+    jsr set_vaddr
+    bit PPUSTATUS
+    lda vaddr+1
+    sta PPUADDR
+    lda vaddr
+    sta PPUADDR
+    pla
+    sta PPUDATA
+:   lda carry_n
     bne list
     lda #<str_empty
     sta ptr
@@ -109,8 +136,8 @@ recipes:
     jsr msg_clear       ; what you just made
     jsr stri
     .byte "YOU MADE: ", 0
-    lda made
-    jsr msg_item
+    ldx made
+    jsr msg_recipe
     jsr stri
     .byte "!", 0
     lda #RESULT_ROW + 1
@@ -229,8 +256,7 @@ queue:
     .byte "NOTHING YET", 0
     rts
 :   ldx match_i
-    lda rec_item,x
-    jsr msg_item
+    jsr msg_recipe
     lda matches         ; more than one idea?
     sec
     sbc #1
@@ -241,11 +267,26 @@ queue:
 :   rts
 .endproc
 
+; append the name of recipe X
+.proc msg_recipe
+    lda rec_name_lo,x
+    sta ptr
+    lda rec_name_hi,x
+    sta ptr+1
+    jmp msg_str
+.endproc
+
 .proc tarp_frame
     lda pad_new
     and #PAD_B
     beq :+
     jmp back_to_world
+:   lda pad_new
+    and #PAD_SELECT
+    beq :+
+    jsr eat_chicken     ; a snack while you build
+    lda #RESULT_ROW + 1
+    jmp msg_row_out
 :   lda pad_new
     and #PAD_START
     beq :+
@@ -372,20 +413,17 @@ done:
     sta matches
     sta match_i
     sta sel_n
-    ldx #0              ; the shapes on the tarp
+    ldx #0              ; the things on the tarp
 :   cpx carry_n
     bcs :++
     lda bit_mask,x
     and sel
     beq :+
     ldy sel_n
-    cpy #4
-    bcs none            ; more than 4 things: no recipe
+    cpy #5
+    bcs none            ; more than 5 things: no recipe
     lda carry,x
-    tay
-    lda item_shape,y
-    ldy sel_n
-    sta sel_sh,y
+    sta sel_it,y
     inc sel_n
 :   inx
     bne :--
@@ -396,14 +434,14 @@ recipe:
     lda rec_n,x
     cmp sel_n
     bne next
-    lda rec_s0,x
-    sta need
-    lda rec_s1,x
-    sta need+1
-    lda rec_s2,x
-    sta need+2
-    lda rec_s3,x
-    sta need+3
+    lda rec_item,x      ; the better weapon waits for the first 3 quests
+    cmp #REC_BETTER
+    bne :+
+    lda quests
+    and #Q_FIRST3
+    cmp #Q_FIRST3
+    bne next
+:   jsr load_need
     jsr try_orders
     bcc next
     lda bit_mask,x
@@ -417,38 +455,76 @@ none:
     rts
 .endproc
 
-; carry set if the sel_n things fill need[] in some order; X kept
+; need_lo/hi = the slots of recipe X; X kept
+.proc load_need
+    lda rec_s0_lo,x
+    sta need_lo
+    lda rec_s0_hi,x
+    sta need_hi
+    lda rec_s1_lo,x
+    sta need_lo+1
+    lda rec_s1_hi,x
+    sta need_hi+1
+    lda rec_s2_lo,x
+    sta need_lo+2
+    lda rec_s2_hi,x
+    sta need_hi+2
+    lda rec_s3_lo,x
+    sta need_lo+3
+    lda rec_s3_hi,x
+    sta need_hi+3
+    lda rec_s4_lo,x
+    sta need_lo+4
+    lda rec_s4_hi,x
+    sta need_hi+4
+    rts
+.endproc
+
+; carry set if the sel_n things fill need[] in some order (ord = that
+; order); X kept
 .proc try_orders
     stx tmp+7
     ldy sel_n
     lda perm_count,y
     sta tmp+1           ; orders left
-    lda perm_start,y
-    sta tmp             ; index into perm_data
-order:
-    ldx #0
-slot:
-    txa
+    lda perm_start_lo,y
     clc
-    adc tmp
-    tay
-    lda perm_data,y     ; which thing goes into slot X
-    tay
-    lda sel_sh,y
-    and need,x
+    adc #<perm_data
+    sta ptr2
+    lda perm_start_hi,y
+    adc #>perm_data
+    sta ptr2+1
+order:
+    ldy #0
+slot:
+    sty tp_r
+    lda (ptr2),y        ; which thing goes into slot Y
+    tax
+    lda sel_it,x
+    sta ord,y
+    tax
+    lda item_mlo,x
+    and need_lo,y
+    sta tmp
+    lda item_mhi,x
+    and need_hi,y
+    ora tmp
     beq fail
-    inx
-    cpx sel_n
+    ldy tp_r
+    iny
+    cpy sel_n
     bne slot
     ldx tmp+7           ; every slot filled
     sec
     rts
 fail:
-    lda tmp
+    lda ptr2
     clc
-    adc #4
-    sta tmp
-    dec tmp+1
+    adc #5
+    sta ptr2
+    bcc :+
+    inc ptr2+1
+:   dec tmp+1
     bne order
     ldx tmp+7
     clc
@@ -461,7 +537,11 @@ fail:
     bne :+
     lda #SFX_DENY
     jmp sfx
-:   ldx carry_n         ; take the things off the tarp, last first
+:   ldx match_i         ; which thing went in which slot
+    stx made
+    jsr load_need
+    jsr try_orders
+    ldx carry_n         ; take the things off the tarp, last first
 :   dex
     bmi :+
     lda bit_mask,x
@@ -471,12 +551,19 @@ fail:
     jsr drop_slot
     ldx cur_old
     jmp :-
-:   ldx match_i
+:   ldx made
     lda rec_item,x
-    sta made
-    ldx carry_n
+    cmp #REC_BETTER
+    beq weapon
+    cmp #REC_WEAPON
+    beq weapon
+    ldx carry_n         ; a thing: into your hands
     sta carry,x
     inc carry_n
+    jmp done
+weapon:
+    jsr make_weapon
+done:
     lda #SFX_CRAFT
     jsr sfx
     lda #0
@@ -487,8 +574,87 @@ fail:
     jmp hud_row3
 .endproc
 
+; the weapon from the things in ord: the LONG one is the shaft, the
+; recipe says which is the head. The old weapon comes apart into your hands
+.proc make_weapon
+    lda wp_kind
+    beq new
+    ldy cur_p
+    lda wp_shaft
+    jsr give_item
+    ldy cur_p
+    lda wp_head
+    jsr give_item
+    lda wp_extra
+    cmp #$FF
+    beq new
+    ldy cur_p
+    jsr give_item
+new:
+    ldx made
+    lda #1
+    ldy rec_item,x
+    cpy #REC_BETTER
+    bne :+
+    lda #2
+:   sta wp_kind
+    lda ord
+    sta wp_shaft
+    ldy rec_head,x
+    lda ord,y
+    sta wp_head
+    lda #$FF
+    sta wp_extra
+    lda wp_kind
+    cmp #2
+    bne :+
+    lda ord+4
+    sta wp_extra
+:   ldy wp_shaft        ; damage: (shaft + head) / 2, 1-3
+    lda #SHI_LONG
+    jsr grade_of
+    sta tmp+2
+    ldy wp_head
+    lda #SHI_POINT
+    jsr grade_of
+    sta tmp+3
+    lda #SHI_SHARP
+    jsr grade_of
+    cmp tmp+3
+    bcc :+
+    sta tmp+3
+:   lda #SHI_ROUND
+    jsr grade_of
+    cmp tmp+3
+    bcc :+
+    sta tmp+3
+:   lda tmp+2
+    clc
+    adc tmp+3
+    lsr a
+    bne :+
+    lda #1
+:   cmp #4
+    bcc :+
+    lda #3
+:   ldy wp_kind
+    cpy #2
+    bne :+
+    clc
+    adc #1
+:   sta wp_dmg
+    lda #Q_WEAPON
+    ldy wp_kind
+    cpy #2
+    bne :+
+    lda #Q_WEAPON + Q_BWEAPON
+:   sta q_add
+    jmp check_quests
+.endproc
+
 str_tarp:       .byte "THE TARP: WHAT CAN YOU MAKE?", 0
 str_empty:      .byte "NOTHING TO LAY OUT YET!", 0
 str_tarp_keys:  .byte "A PUT ON/OFF   START MAKE IT", 0
-str_tarp_keys2: .byte "B ROLL UP THE TARP", 0
+str_tarp_keys2: .byte "B ROLL UP  SELECT EAT", 0
+str_player:     .byte "PLAYER", 0
 str_ideas:      .byte "IDEAS:", 0

@@ -17,7 +17,7 @@ W, H = 16, 13
 TOP = 2                  # screen metatile row of map row 0
 
 # letter: (name, picture in art.py, flags)
-SOLID, TOXIC, MOULD, SHOP, BED = 1, 2, 4, 8, 16
+SOLID, TOXIC, MOULD, SHOP, BED, CAR = 1, 2, 4, 8, 16, 32
 TERRAIN = [
     ('.', 'GROUND', 'ground', 0),
     (',', 'GRAVEL', 'gravel', 0),
@@ -32,6 +32,7 @@ TERRAIN = [
     ('S', 'SHOP_L', 'shop_l', SOLID | SHOP),
     ('s', 'SHOP_R', 'shop_r', SOLID | SHOP),
     ('Z', 'BED', 'mattress', BED),
+    ('C', 'CARPARK', 'carpark', SOLID | CAR),
 ]
 ACTORS = {'R': 'RAT', 'G': 'GULL', 'E': 'EXCAVATOR', 'H': 'SHRIMP', 'A': 'ALIEN', 'T': 'TRAMP'}
 ACTOR_IDS = ['RAT', 'GULL', 'EXCAVATOR', 'SHRIMP', 'ALIEN', 'TRAMP']
@@ -75,6 +76,10 @@ def item_letters():
     return out
 
 
+def photo_count(path):
+    return sum(r.count('?') for sc in read_world(path) for r in sc['rows'])
+
+
 def make_inc(path):
     screens = read_world(path)
     items = item_letters()
@@ -98,6 +103,7 @@ def make_inc(path):
     out.append('terrain_mt: .byte ' + ','.join('MT_%s' % t[2].upper() for t in TERRAIN))
     places = {}
     start = None
+    photos = []
     for s in screens:
         if not s['name'] or len(s['name']) > 16 or not text_ok(s['name']):
             die('line %d: a screen name is 1-16 capitals, digits, punctuation' % s['line'])
@@ -122,6 +128,8 @@ def make_inc(path):
                 elif ch in items:
                     cells.append(32 + items[ch])
                     nitems += 1
+                    if ch == '?':
+                        photos.append((si, r * W + c))
                 elif ch in ACTORS:
                     cells.append(0)
                     acts.append((ACTOR_IDS.index(ACTORS[ch]) + 1, c * 16, (r + TOP) * 16))
@@ -151,6 +159,9 @@ def make_inc(path):
         out.append('%s_hi: .hibytes %s' % (lbl, ','.join(fmt % i for i in range(n))))
     for d in 'NSWE':
         out.append('scr_%s: .byte %s' % (d.lower(), ','.join(str(v) for v in nb[d])))
+    out.append('NUM_ROM_PHOTOS = %d' % len(photos))
+    out.append('photo_scr: .byte ' + (','.join(str(p[0]) for p in photos) or '255'))
+    out.append('photo_cell: .byte ' + (','.join(str(p[1]) for p in photos) or '255'))
     consts.append('START_SCREEN = %d' % start[0])
     consts.append('START_X = %d' % start[1])
     consts.append('START_Y = %d' % start[2])

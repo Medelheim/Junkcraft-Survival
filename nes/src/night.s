@@ -1,17 +1,17 @@
 ; The mattress at the camp: give Junkman a job for the night and he does
 ; the best he can with the junk you carry and the chicken you have.
 ; Each bucket of chicken is HOURS_PER_BUCKET hours of work; without
-; chicken he works HOURS_HUNGRY hours, then naps. The car is built one
-; part an hour (CAR_PARTS in config.py) and the parts stay at the camp
-; from night to night. In the morning the garbage truck has brought new
+; chicken he works HOURS_HUNGRY hours, then naps. How you wake up
+; depends on the shelter at the camp: without one, half your hearts come
+; back; with one, all of them; with the better one, a full tank and a
+; greasy glow as well. In the morning the garbage truck has brought new
 ; junk.
 ;
 ; On the NES the night passes at once. In the PC game this is real time.
 
-JOB_CAR   = 0
-JOB_JEWEL = 1
-JOB_SLEEP = 2
-JOB_NOT   = 3
+JOB_JEWEL = 0
+JOB_SLEEP = 1
+JOB_NOT   = 2
 BED_ROW   = 14
 
 .segment "CODE"
@@ -46,18 +46,22 @@ BED_ROW   = 14
     jsr msg_num
     lda #10
     jsr msg_row_out
-    jsr msg_clear
+    jsr msg_clear       ; how the night will be
+    lda quests
+    and #Q_BSHELTER
+    beq :+
     jsr stri
-    .byte " THE CAR: ", 0
-    jsr count_parts
-    jsr msg_num
+    .byte " THE BETTER SHELTER: SNUG!", 0
+    jmp :+++
+:   lda quests
+    and #Q_SHELTER
+    beq :+
     jsr stri
-    .byte " OF ", 0
-    lda #NUM_PARTS
-    jsr msg_num
-    jsr stri
-    .byte " PARTS BUILT", 0
-    lda #11
+    .byte " THE SHELTER KEEPS YOU DRY.", 0
+    jmp :++
+:   jsr stri
+    .byte " NO SHELTER: A COLD NIGHT.", 0
+:   lda #11
     jsr msg_row_out
     lda #'>'
     ldx #0
@@ -68,15 +72,14 @@ BED_ROW   = 14
     rts
 .endproc
 
-bed_lines_lo: .lobytes str_bed0, str_bed1, str_bed2, str_bed3, str_job0, str_job1, str_job2, str_job3, str_bed4
-bed_lines_hi: .hibytes str_bed0, str_bed1, str_bed2, str_bed3, str_job0, str_job1, str_job2, str_job3, str_bed4
-bed_rows:     .byte 3, 5, 6, 7, BED_ROW, BED_ROW+1, BED_ROW+2, BED_ROW+3, 20
-BED_LINES = 9
+bed_lines_lo: .lobytes str_bed0, str_bed1, str_bed2, str_bed3, str_job1, str_job2, str_job3, str_bed4
+bed_lines_hi: .hibytes str_bed0, str_bed1, str_bed2, str_bed3, str_job1, str_job2, str_job3, str_bed4
+bed_rows:     .byte 3, 5, 6, 7, BED_ROW, BED_ROW+1, BED_ROW+2, 20
+BED_LINES = 8
 str_bed0: .byte "        THE MATTRESS", 0
 str_bed1: .byte "LEAVE JUNKMAN A JOB FOR THE", 0
 str_bed2: .byte "NIGHT. HE DOES WHAT HE CAN", 0
 str_bed3: .byte "WITH YOUR JUNK AND CHICKEN.", 0
-str_job0: .byte "  BUILD THE CAR", 0
 str_job1: .byte "  MAKE JEWELLERY", 0
 str_job2: .byte "  JUST SLEEP", 0
 str_job3: .byte "  NOT YET", 0
@@ -154,19 +157,6 @@ done:
     rts
 .endproc
 
-; A = how many car parts are built
-.proc count_parts
-    lda car_parts
-    ldx #0
-:   lsr a
-    bcc :+
-    inx
-:   cmp #0
-    bne :--
-    txa
-    rts
-.endproc
-
 ; ---------------------------------------------------------------- the night
 
 .proc the_night
@@ -232,13 +222,8 @@ hour:
     jsr log_line
     jmp morning
 do_work:
-:   lda job
-    cmp #JOB_CAR
-    bne :+
-    jsr car_hour
-    jmp :++
-:   jsr jewel_hour
-:   bcs :+              ; nothing left he can do
+    jsr jewel_hour
+    bcs :+              ; nothing left he can do
     jmp morning
 :   dec hours
     dec work
@@ -278,8 +263,6 @@ morning:
 .proc result
     jsr msg_clear
     lda job
-    cmp #JOB_CAR
-    beq car
     cmp #JOB_JEWEL
     beq jewel
     jsr stri
@@ -293,156 +276,6 @@ jewel:
     jsr stri
     .byte " NECKLACE(S).", 0
     jmp log_line
-car:
-    lda car_parts
-    cmp #ALL_PARTS
-    bne parts
-    jsr stri
-    .byte " THE CAR IS DONE! IT RUNS!", 0
-    jsr log_line
-    lda memories
-    cmp #3
-    beq :+
-    jsr msg_clear
-    lda #' '
-    sta msg_buf
-    inc msg_i
-    lda #<str_car_not_yet
-    sta ptr
-    lda #>str_car_not_yet
-    sta ptr+1
-    jsr msg_str
-    jmp log_line
-:   rts
-parts:
-    jsr stri
-    .byte " THE CAR: ", 0
-    jsr count_parts
-    jsr msg_num
-    jsr stri
-    .byte " OF ", 0
-    lda #NUM_PARTS
-    jsr msg_num
-    jsr stri
-    .byte " PARTS.", 0
-    jsr log_line
-    jsr msg_clear       ; the first part still missing, and its shape
-    jsr stri
-    .byte " IT NEEDS A ", 0
-    ldx #0
-:   lda bit_mask,x
-    and car_parts
-    beq :+
-    inx
-    bne :-
-:   stx tmp+2
-    lda part_lo,x
-    sta ptr
-    lda part_hi,x
-    sta ptr+1
-    jsr msg_str
-    jsr stri
-    .byte " (", 0
-    ldx tmp+2
-    lda part_shape,x
-    jsr shape_name
-    jsr msg_str
-    jsr stri
-    .byte ")", 0
-    jmp log_line
-.endproc
-
-; ptr = the name of the first shape in bits A
-.proc shape_name
-    ldx #0
-:   lsr a
-    bcs :+
-    inx
-    bne :-
-:   lda shape_lo,x
-    sta ptr
-    lda shape_hi,x
-    sta ptr+1
-    rts
-.endproc
-
-; one hour on the car: the first part that some junk can be; carry set
-; if he built something
-.proc car_hour
-    ldx #0
-part:
-    lda bit_mask,x
-    and car_parts
-    bne next
-    stx tmp+2           ; the part
-    lda part_shape,x
-    jsr find_shape
-    bcs build
-    ldx tmp+2
-next:
-    inx
-    cpx #NUM_PARTS
-    bne part
-    jsr log_time
-    jsr stri
-    .byte "NO USEFUL JUNK LEFT.", 0
-    jsr log_line
-    clc
-    rts
-build:
-    stx tmp+3           ; the slot
-    ldy tmp+2
-    lda bit_mask,y
-    ora car_parts
-    sta car_parts
-    jsr log_time
-    ldx tmp+2
-    lda part_lo,x
-    sta ptr
-    lda part_hi,x
-    sta ptr+1
-    jsr msg_str
-    lda #15             ; the junk it was, in a column
-    sta msg_i
-    ldx tmp+3
-    lda carry,x
-    jsr msg_item
-    ldx tmp+3
-    jsr drop_slot
-    jsr log_line
-    sec
-    rts
-.endproc
-
-; X = a carried thing with a shape of A: one that is only that shape if
-; there is one, else any. carry set if found
-.proc find_shape
-    sta tmp+4
-    ldx #0
-:   cpx carry_n
-    bcs any
-    ldy carry,x
-    lda item_shape,y
-    cmp tmp+4
-    beq yes
-    inx
-    bne :-
-any:
-    ldx #0
-:   cpx carry_n
-    bcs no
-    ldy carry,x
-    lda item_shape,y
-    and tmp+4
-    bne yes
-    inx
-    bne :-
-no:
-    clc
-    rts
-yes:
-    sec
-    rts
 .endproc
 
 ; one hour of jewellery: a shiny thing and a binding make a necklace
@@ -455,8 +288,8 @@ yes:
     beq :+
     cpy #I_CROWN
     beq :+
-    lda item_shape,y
-    and #SH_SHINY
+    lda item_mhi,y      ; SHINY is a high bit
+    and #>(1 << SHI_SHINY)
     bne shiny
 :   inx
     bne :--
@@ -470,8 +303,8 @@ shiny:
     ldy carry,x
     cpy #I_NECKLACE
     beq :+
-    lda item_shape,y
-    and #SH_BIND
+    lda item_mlo,y
+    and #1 << SHI_BIND
     bne bind
 :   inx
     bne :--
@@ -563,14 +396,7 @@ pm: lda #'P'
     lda #>morning_p
     sta both_fn+1
     jsr for_both
-    lda car_parts
-    cmp #ALL_PARTS
-    bne :+
-    lda memories
-    cmp #3
-    bne :+
-    jmp show_ending
-:   lda bed_x
+    lda bed_x
     sta px
     lda bed_y
     clc
@@ -588,13 +414,25 @@ pm: lda #'P'
 ; hearts back; fuel full after a night's sleep, else half (for_both)
 .proc morning_p
     jsr revive
-    lda #FUEL_MAX / 2
+    lda quests          ; no shelter: half the hearts
+    and #Q_SHELTER
+    bne :+
+    lda #(HP_MAX + 1) / 2
+    sta hp
+:   lda #FUEL_MAX / 2
     ldx job
     cpx #JOB_SLEEP
     bne :+
     lda #FUEL_MAX
 :   sta fuel
-    rts
+    lda quests          ; the better shelter: a full tank, greasy power
+    and #Q_BSHELTER
+    beq :+
+    lda #FUEL_MAX
+    sta fuel
+    lda #GREASY_SECONDS
+    sta greasy
+:   rts
 .endproc
 
 str_night:   .byte "THE NIGHT", 0

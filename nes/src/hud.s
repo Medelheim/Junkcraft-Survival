@@ -389,9 +389,10 @@ row3:
     bne :-
     rts
 .endproc
-; 2 players: row 1 or 3 (A) is one player's
-;   1 *****   ######## SICK   $000
-;   2 *****   ######## GREASY J3C2
+; 2 players: row 1 or 3 (A) is one player's (junk, coins and chicken
+; are shared)
+;   1 *****  ######## SICK  J3 $000
+;   2 *****  ######## POWER J5 C2
 .proc duo_row
     ldx #0
     cmp #3
@@ -428,7 +429,7 @@ row3:
     beq :+
     bcs :++
 :   lda #'_'
-:   sta line_buf+10,x
+:   sta line_buf+9,x
     lda tmp
     clc
     adc #FUEL_BLOCK
@@ -437,19 +438,25 @@ row3:
     cpx #8
     bne :---
     jsr status_word
+    sta tmp
     asl a
     asl a
-    asl a
+    adc tmp             ; 5 letters each
     tay
     ldx #0
-:   lda status_words,y
-    sta line_buf+19,x
+:   lda duo_words,y
+    sta line_buf+18,x
     iny
     inx
-    cpx #6
+    cpx #5
     bne :-
+    lda #'J'
+    sta line_buf+24
+    lda carry_n
+    ora #'0'
+    sta line_buf+25
     lda want
-    bne junk
+    bne chick
     lda #'$'
     sta line_buf+26
     lda coins
@@ -460,19 +467,15 @@ row3:
     dex
     bpl :-
     rts
-junk:
-    lda #'J'
-    sta line_buf+26
-    lda carry_n
-    ora #'0'
-    sta line_buf+27
+chick:
     lda #'C'
-    sta line_buf+28
+    sta line_buf+27
     lda chicken
     ora #'0'
-    sta line_buf+29
+    sta line_buf+28
     rts
 .endproc
+duo_words: .byte "     DIZZYSICK POWERTIREDOUT! "
 
 str_fuel:    .byte "FUEL"
 str_junk:    .byte "JUNK "

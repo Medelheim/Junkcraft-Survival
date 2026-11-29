@@ -9,6 +9,8 @@
 
 ; A = a cell value -> A = its metatile; X, Y kept
 .proc cell_mt
+    cmp #$80
+    bcs spot
     cmp #T_ITEM
     bcs item
     stx tmp+6
@@ -24,10 +26,27 @@ item:
     lda item_mt,x
     ldx tmp+6
     rts
+spot:
+    stx tmp+6           ; a build spot: the piece in it, or the empty spot
+    and #$7F
+    tax
+    lda sock_item,x
+    cmp #$FF
+    beq :+
+    tax
+    lda item_mt,x
+    ldx tmp+6
+    rts
+:   lda #MT_SOCKET
+    ldx tmp+6
+    rts
 .endproc
 
-; A = a cell value -> A = its terrain flags (junk: 0); X, Y kept
+; A = a cell value -> A = its terrain flags (junk: 0, a barricade is
+; solid, a build spot F_SOCK); X, Y kept
 .proc cell_flags
+    cmp #$80
+    bcs spot
     cmp #T_ITEM
     bcs item
     stx tmp+6
@@ -36,7 +55,58 @@ item:
     ldx tmp+6
     rts
 item:
+    cmp #T_ITEM + I_BARRICADE
+    beq :+
     lda #0
+    rts
+:   lda #F_SOLID
+    rts
+spot:
+    lda #F_SOCK
+    rts
+.endproc
+
+; X = the photo at cell A of screen scr, carry set; carry clear if none
+.proc find_photo
+    sta tmp+6
+    ldx #NUM_ROM_PHOTOS - 1
+:   lda photo_scr,x
+    cmp scr
+    bne :+
+    lda photo_cell,x
+    cmp tmp+6
+    beq yes
+:   dex
+    bpl :--
+    clc
+    rts
+yes:
+    sec
+    rts
+.endproc
+
+; the build spots on the camp screen (the better ones once they are open)
+.proc place_socks
+    lda scr
+    cmp #BUILD_SCR
+    bne done
+    ldx #0
+:   lda sock_tier,x
+    beq show
+    lda quests
+    and #Q_FIRST3
+    cmp #Q_FIRST3
+    bne next
+show:
+    ldy sock_cell,x
+    txa
+    ora #$80
+    sta map,y
+next:
+    inx
+    cpx #NUM_SOCKS
+    bne :-
+done:
     rts
 .endproc
 
@@ -146,6 +216,18 @@ test:
     jmp store
 keep:
     lda (ptr),y
+    cmp #T_ITEM + I_PHOTO   ; a photo found before stays found
+    bne store
+    sty tmp+1
+    tya
+    jsr find_photo
+    ldy tmp+1
+    lda bit_mask,x
+    and photos
+    beq :+
+    lda #T_GROUND
+    bne store
+:   lda #T_ITEM + I_PHOTO
 store:
     sta map,y
     cmp #T_BED
@@ -164,6 +246,7 @@ store:
 :   iny
     cpy #MAP_W * MAP_H
     bne loop
+    jsr place_socks
     jsr spawn_actors
     jmp draw_screen
 .endproc

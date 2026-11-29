@@ -35,7 +35,22 @@ def split16(rows, name):
     return [q(0, 0), q(0, 8), q(8, 0), q(8, 8)]
 
 
-def build(chr_path, inc_path):
+def rot90(rows):
+    """turn a square picture a quarter clockwise"""
+    n = len(rows)
+    return [''.join(rows[n - 1 - c][r] for c in range(n)) for r in range(n)]
+
+
+def wide(rows):
+    """is the picture wider than it is tall?"""
+    xs = [x for r in rows for x, ch in enumerate(r) if ch != '.']
+    ys = [y for y, r in enumerate(rows) if r.strip('.')]
+    return xs and (max(xs) - min(xs)) > (max(ys) - min(ys))
+
+
+def build(chr_path, inc_path, items=(), tags=()):
+    """items: (picture, is LONG) per item, for its sprite (thrown, held);
+    tags: the letters for the tags over junk"""
     bg = bytearray(4096)
     sp = bytearray(4096)
     for ch, glyph in art.FONT.items():
@@ -80,6 +95,49 @@ def build(chr_path, inc_path):
         sp[n * 16:n * 16 + 16] = tile_bytes(rows)
         inc.append('SPR_%s = $%02X' % (name.upper(), n))
         n += 1
+    # tag letters, 8x8
+    for ch in tags:
+        sp[n * 16:n * 16 + 16] = tile_bytes(art.FONT[ch].split())
+        inc.append('SPR_TAG_%d = $%02X' % (ord(ch), n))
+        n += 1
+    # the junk as sprites (each different 8x8 piece once): item_st0-3 as
+    # drawn, item_vt0-3 standing up and item_ht0-3 lying down for LONG
+    # things (the shaft of a weapon)
+    sseen = {bytes(16): None}
+    def stile(q):
+        nonlocal n
+        b = tile_bytes(q)
+        if b == bytes(16):
+            return 0xFF          # an empty piece: not drawn
+        if b not in sseen or sseen[b] is None:
+            sp[n * 16:n * 16 + 16] = b
+            sseen[b] = n
+            n += 1
+        return sseen[b]
+    cols = {k: [] for k in ('st', 'vt', 'ht')}
+    spal = []
+    for pic, long_ in items:
+        if pic is None:          # never carried: no sprite
+            spal.append(0)
+            for k in cols:
+                cols[k].append([0xFF] * 4)
+            continue
+        pal, rows = art.BG[pic]
+        spal.append({0: 1, 1: 2, 2: 3, 3: 1}[pal])
+        q = [stile(t) for t in split16(rows, pic)]
+        cols['st'].append(q)
+        if long_:
+            r = rot90(rows)
+            qr = [stile(t) for t in split16(r, pic)]
+            v, h = (qr, q) if wide(rows) else (q, qr)
+        else:
+            v = h = q
+        cols['vt'].append(v)
+        cols['ht'].append(h)
+    for k, v in cols.items():
+        for j in range(4):
+            inc.append('item_%s%d: .byte %s' % (k, j, ','.join('$%02X' % x[j] for x in v) or '0'))
+    inc.append('item_spal: .byte ' + (','.join(map(str, spal)) or '0'))
     if n > 256:
         sys.exit('gfx.py: too many sprite tiles (%d of 256)' % n)
     inc.append('; sprite tiles used: %d of 256' % n)

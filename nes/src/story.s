@@ -79,7 +79,7 @@ arrow2: .byte ' ', '>'
 ; a photo scrap: the next memory comes back
 .proc show_memory
     ldx memories
-    cpx #3
+    cpx #NUM_MEMORIES
     bcc :+
     rts
 :   inc memories
@@ -98,11 +98,8 @@ arrow2: .byte ' ', '>'
 .endproc
 
 .proc after_memory
-    lda car_parts
-    cmp #ALL_PARTS
-    bne :+
-    lda memories
-    cmp #3
+    lda memories        ; all of them: the ending
+    cmp #NUM_MEMORIES
     bne :+
     jmp show_ending
 :   jmp back_to_world
@@ -150,42 +147,129 @@ arrow2: .byte ' ', '>'
     jsr revive
     lda #FUEL_MAX / 2
     sta fuel
+    lda #0              ; the junk in your hands is lost (the weapon stays)
+    sta carry_n
     rts
 .endproc
 
+; START: the quests page
 .proc pause_game
     lda #ST_PAUSE
     sta state
+    jsr ppu_off
+    lda #0
+    jsr clear_screen
+    lda #<str_quests
+    sta ptr
+    lda #>str_quests
+    sta ptr+1
+    lda #3
+    ldy #11
+    jsr print_at
     jsr msg_clear
     jsr stri
-    .byte "PAUSED  MEMORIES ", 0
+    .byte " MEMORIES FOUND: ", 0
     lda memories
     jsr msg_num
     jsr stri
-    .byte "/3  CAR ", 0
-    jsr count_parts
+    .byte " OF ", 0
+    lda #NUM_MEMORIES
     jsr msg_num
-    jsr stri
-    .byte "/", 0
-    lda #NUM_PARTS
-    jsr msg_num
-    lda hud_dirty
-    ora #2
-    sta hud_dirty
+    lda #6
+    jsr msg_row_out
     lda #0
-    sta msg_t
-    jmp hud_update
+    sta cur             ; the quest
+    lda #9
+    sta row
+:   jsr quest_row
+    inc cur
+    inc row
+    lda cur
+    cmp #3
+    bne :-
+    inc row
+    lda quests
+    and #Q_FIRST3
+    cmp #Q_FIRST3
+    beq better
+    lda #<str_q_locked
+    sta ptr
+    lda #>str_q_locked
+    sta ptr+1
+    lda row
+    ldy #2
+    jsr print_at
+    jmp hints
+better:
+:   jsr quest_row
+    inc cur
+    inc row
+    lda cur
+    cmp #6
+    bne :-
+hints:
+    ldx #0
+:   stx cur_old
+    lda q_hint_lo,x
+    sta ptr
+    lda q_hint_hi,x
+    sta ptr+1
+    txa
+    clc
+    adc #18
+    ldy #2
+    jsr print_at
+    ldx cur_old
+    inx
+    cpx #Q_HINTS
+    bne :-
+    jmp ppu_on
+.endproc
+
+; quest cur on row row: [X] done or [ ] not yet
+.proc quest_row
+    jsr msg_clear
+    ldx cur
+    lda bit_mask,x
+    and quests
+    beq :+
+    jsr stri
+    .byte "  ] ", 0
+    jmp :++
+:   jsr stri
+    .byte "  [ ", 0
+:   ldx cur
+    lda quest_lo,x
+    sta ptr
+    lda quest_hi,x
+    sta ptr+1
+    jsr msg_str
+    lda row
+    jmp msg_row_out
 .endproc
 
 .proc pause_frame
     lda pad_new
-    and #PAD_START
+    and #PAD_START | PAD_B
     beq :+
-    lda #ST_PLAY
-    sta state
-    jsr screen_msg
-:   jmp hud_update
+    lda #SFX_MENU
+    jsr sfx
+    jmp back_to_world
+:   rts
 .endproc
+
+str_quests:   .byte "QUESTS", 0
+str_q_locked: .byte "DO ALL 3 FOR BETTER QUESTS", 0
+q_hint_lo: .lobytes str_qh0, str_qh1, str_qh2, str_qh3, str_qh4, str_qh5, str_qh6
+q_hint_hi: .hibytes str_qh0, str_qh1, str_qh2, str_qh3, str_qh4, str_qh5, str_qh6
+Q_HINTS = 7
+str_qh0: .byte "THE SHELTER AND THE CAR ARE", 0
+str_qh1: .byte "BUILT AT THE CAMP: STAND ON", 0
+str_qh2: .byte "A SPOT, A PUTS IN YOUR BEST", 0
+str_qh3: .byte "JUNK OF THAT SHAPE.", 0
+str_qh4: .byte "THE WEAPON: ON THE TARP.", 0
+str_qh5: .byte "", 0
+str_qh6: .byte "START BACK", 0
 
 .proc show_ending
     lda #<page_ending
