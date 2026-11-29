@@ -13,7 +13,9 @@
 ;   %  mould (makes you sick)
 ;   S s  the junk shop (left half, right half): A to trade
 ;   Z  the mattress: A to sleep (the night job)
-;   C  the junk car, parked (A drives it back to the camp)
+;   ^  the door of the shelter (on THE SHELTER screen: the way out)
+;   =  loose junk (a wall that is gone once the better shelter is built)
+;   &  rubble (only the better car drives over it)
 ;   @  where you wake up (once in the world)
 ;
 ; Junk: the lower case letters in ITEMS in config.py, plus
@@ -25,8 +27,9 @@
 ; back each night (the garbage truck).
 ; The shelter and the car are built on the camp (BUILDS in config.py): keep
 ; those cells free (dirt).
-; A screen with no screen next to it (like THE FAR END) is only reached by
-; driving the better car.
+; THE SHELTER is the inside of the shelter (not on the map: its door at
+; the camp leads there). Junk left in it stays, night after night.
+; THE FAR END is behind rubble: only the better car gets there.
 ;
 ; Others (they start where the letter is; the cell is dirt):
 ;   R rat   G seagull   E mutated excavator (32x32, top left cell)
@@ -46,7 +49,7 @@ F.......,......F
 F.#.....,......F
 F##.i...,......F
 F###....,..B...F
-FFFFFFF..FFFFFFF
+FFFFFFF...FFFFFF
 
 = JUNK HILLS
 at 0 0
@@ -62,7 +65,7 @@ F...##..D....##F
 F.......##..?..F
 F.#O..x.###..#.F
 F##O..B....#.##F
-FFFFFFF..FFFFFFF
+FFFFFFF...FFFFFF
 
 = GULL CLIFFS
 at 2 0
@@ -77,12 +80,12 @@ F.....OO...q...F
 F...u.....O....F
 F.XX..G..OO..".F
 F.X.....B...OOOF
-F.....OO.."..j.F
-FFFFFFF..FFFFFFF
+F.....O..."..j.F
+FFFFFFF...FFFFFF
 
 = TOXIC POND
 at 0 1
-FFFFFFF..FFFFFFF
+FFFFFFF...FFFFFF
 F%%.........%%.F
 F%..~~~~~~~...eF
 F..~~~~H~~~~...F
@@ -98,14 +101,14 @@ FFFFFFFFFFFFFFFF
 
 = DIGGER PIT
 at 1 1
-FFFFFFF..FFFFFFF
+FFFFFFF...FFFFFF
 F##.....,.....#F
 F#..x...,...p..F
 F.........D.....
 F....E..........
 .............v..
 ...........o....
-F..,,,,,,,,,,..F
+...,,,,,,,,,,...
 F..,........,..F
 F..,...D....,#.F
 F.#,,,,,,,,,,##F
@@ -114,14 +117,14 @@ FFFFFFFFFFFFFFFF
 
 = ALIEN DEN
 at 2 1
-FFFFFFF..FFFFFFF
+FFFFFFF...FFFFFF
 F%.XX.....XX..%F
 F..X...A...X...F
 F......%.......F
 F.A..y.....n...F
-.......W%.....AF
-.....%W?W%.....F
-.......W%......F
+.......W%.....A&
+.....%W?W%.....&
+.......W%......&
 F.r.........c..F
 F...A.....B....F
 F.XX......%..XXF
@@ -129,17 +132,33 @@ F%XX..%%....XX%F
 FFFFFFFFFFFFFFFF
 
 = THE FAR END
-at 5 5
+at 3 1
 FFFFFFFFFFFFFFFF
 F~~~...#...~~~~F
 F~~....#.....~~F
 F...H........y.F
 F..m.....G.....F
-F......###.....F
-F.....#.?.#..A.F
-F......#.#.....F
+.......###.....F
+......#.?.#..A.F
+.......#.#.....F
 F..x...........F
 F...........q..F
-F.R....C....R..F
+F.R.........R..F
 F....h.....o...F
 FFFFFFFFFFFFFFFF
+
+= THE SHELTER
+at 7 7
+################
+################
+##......Z..===##
+##.........===##
+##.........===##
+##.........===##
+##.........===##
+##.........===##
+##.........===##
+##.........===##
+##.........===##
+######^#########
+################

@@ -288,12 +288,17 @@ def builds_inc():
         die('BUILDS needs SHELTER and CAR')
     cols = {k: [] for k in ('cell', 'shape', 'build', 'tier')}
     used = set()
+    door = None
+    car = {}
     for bi, name in enumerate(('SHELTER', 'CAR')):
         b = config.BUILDS[name]
         x0, y0 = b['at']
         for r, line in enumerate(b['grid']):
             for c, ch in enumerate(line):
                 if ch == '.':
+                    continue
+                if ch == 'd' and name == 'SHELTER':
+                    door = (y0 + r) * 16 + x0 + c
                     continue
                 if ch.upper() not in TAGS:
                     die('BUILDS %s: %r is not a shape tag letter' % (name, ch))
@@ -305,15 +310,33 @@ def builds_inc():
                 cols['shape'].append(TAGS.index(ch.upper()))
                 cols['build'].append(bi)
                 cols['tier'].append(0 if ch.isupper() else 1)
+                if name == 'CAR':
+                    car[(r, c)] = len(cols['cell']) - 1
         if not any(t == 0 for t, bb in zip(cols['tier'], cols['build']) if bb == bi):
             die('BUILDS %s needs capital letters (the first quest)' % name)
     n = len(cols['cell'])
     if n > 32:
         die('BUILDS: at most 32 spots in all')
     out.append('BUILD_SCR = %d' % scr.index(config.BUILD_SCREEN))
-    if config.FAR_SCREEN not in scr:
-        die('FAR_SCREEN %r is not a screen in world.txt' % config.FAR_SCREEN)
-    out.append('FAR_SCR = %d' % scr.index(config.FAR_SCREEN))
+    if door is None:
+        die("BUILDS SHELTER needs a door: 'd' in its grid")
+    out.append('SHELTER_DOOR = %d' % door)
+    if door // 16 >= 12:
+        die('BUILDS SHELTER: the door needs a free cell below it')
+    out.append('CAMP_DOOR_X = %d' % (door % 16 * 16))
+    out.append('CAMP_DOOR_Y = %d' % ((door // 16 + 1 + 2) * 16 - 4))
+    g = config.BUILDS['CAR']['grid']
+    if len(g) != 3 or any(len(r) != 3 for r in g):
+        die('BUILDS CAR: the grid is 3 x 3 (corners = wheels, middle = body)')
+    for k, rc in (('WHEEL0', (0, 0)), ('WHEEL1', (0, 2)), ('WHEEL2', (2, 0)), ('WHEEL3', (2, 2)), ('BODY', (1, 1))):
+        if rc not in car:
+            die('BUILDS CAR needs a piece in each corner and the middle')
+        out.append('CAR_%s = %d' % (k, car[rc]))
+    x0, y0 = config.BUILDS['CAR']['at']
+    out.append('CAR_HOME_X = %d' % (x0 * 16 + 8))
+    out.append('CAR_HOME_Y = %d' % ((y0 + 2) * 16 + 8))
+    out.append('CAR_SPEED = %d' % config.CAR_SPEED)
+    out.append('CAR_SPEED_BETTER = %d' % config.CAR_SPEED_BETTER)
     out.append('NUM_SOCKS = %d' % n)
     for k, v in cols.items():
         out.append('sock_%s: .byte %s' % (k, ','.join(map(str, v))))

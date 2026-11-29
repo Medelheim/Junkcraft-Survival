@@ -146,19 +146,25 @@ RECIPES = [
 # grid: the build site, a letter per cell (the tag letters of SHAPES).
 # Capitals are the first quest; small letters open later, for the better
 # version. '.' = no piece there. at = the top left cell on BUILD_SCREEN.
+# The shelter's 'd' is its door: it appears when the shelter is built, and
+# walking into it takes you inside (SHELTER_SCREEN in world.txt).
+# The car's four corners are its wheels and its middle its body: that is
+# how it looks when you drive it (A on a spot of the finished car gets in).
 BUILD_SCREEN = 'THE CAMP'
-# the better car drives you here (and its parked car drives you back)
-FAR_SCREEN = 'THE FAR END'
+SHELTER_SCREEN = 'THE SHELTER'
 BUILDS = {
     'SHELTER': dict(at=(9, 1), grid=['fFf',
                                      'LBL',
-                                     'bsx']),
+                                     'bdx']),
     'CAR':     dict(at=(11, 8), grid=['OfO',
                                      'LXB',
                                      'OmO']),
 }
 # the better shelter and car: every piece in, and the grades add up to this
 BETTER_GRADE = {'SHELTER': 14, 'CAR': 20}
+# driving (walking is SPEED). The better car also drives over rubble (&).
+CAR_SPEED = 30
+CAR_SPEED_BETTER = 40
 
 # throwing: B throws the newest thing you carry. It flies over the junk
 # piles, hits whatever it lands on, and in a 2 player game the other
@@ -279,7 +285,7 @@ TITLE_LINES = [
     '',
     '     JUNKYARD  SURVIVAL',
     '',
-    '      NES PROTOTYPE 0.3',
+    '      NES PROTOTYPE 0.4',
     '',
     '',
     '',
@@ -406,7 +412,9 @@ TRAMP_LINES = [
     'TRAMP: DIGGER HAS A MOTOR...',
     'TRAMP: ALIENS PAY FOR BLING.',
     'TRAMP: A ROOF HEALS YOU.',
-    'TRAMP: THE FAR END? DRIVE.',
+    'TRAMP: SHELTERS KEEP JUNK.',
+    'TRAMP: RUN THEM OVER. VROOM.',
+    'TRAMP: RUBBLE? A BETTER CAR.',
 ]
 
 
@@ -418,13 +426,14 @@ TRAMP_LINES = [
 WEB_PAGE = {
     'id': 'junkyard-survival',
     'title': 'JUNKYARD SURVIVAL',
-    'tagline': 'Junk-crafting survival on the dump \u00b7 NES prototype 0.3',
+    'tagline': 'Junk-crafting survival on the dump \u00b7 NES prototype 0.4',
     'players': '1-2 (co-op)',
     'about': [
         'You wake up on a garbage dump in a pink rabbit costume and remember '
         'nothing. Pick up junk, lay it out on the tarp and make things from '
         'their shapes, build a shelter, a weapon and a car from whatever has '
-        'the right shape, and find the 5 memories of your blackout.',
+        'the right shape, and find the 5 memories of your blackout. Walk into '
+        'the shelter you built, and drive the car you put together.',
         'Two players: choose 2 PLAYERS on the title. Player 2 is the grey '
         'rabbit on the second pad (or the I J K L keys), or a friend online.',
         'A mechanics sketch for a 3D PC game. Swedish working title: '

@@ -7,6 +7,8 @@
 ; better ones open (the small letters of the build grids appear).
 ;
 ; A spot's cell in map is $80 + its number (see cell_mt and cell_flags).
+; The built shelter gets a door (into THE SHELTER screen); the built car
+; is driven from any of its spots (car.s).
 
 .segment "BSS"
 sk:      .res 1         ; the spot
@@ -68,6 +70,12 @@ done:
     and #$7F
     sta sk
     tax
+    lda sock_build,x    ; the car is out: nothing here
+    and car_away
+    beq :+
+    clc
+    rts
+:
     lda sock_shape,x
     jsr best_with_shape
     sta sk_g
@@ -141,13 +149,13 @@ need:
     sec
     rts
 no_better:
-    ldx sk              ; the finished better car drives
+    ldx sk              ; the finished car: get in
     lda sock_build,x
     beq :+
     lda quests
-    and #Q_BCAR
+    and #Q_CAR
     beq :+
-    jmp drive_far
+    jmp get_in
 :   jsr msg_clear
     jsr build_name
     jsr stri
@@ -295,13 +303,31 @@ news:
     bne done
     jsr sayi
     .byte "NEW QUESTS: BUILD BETTER ONES!", 0
-    jmp reveal
 done:
-    rts
+    jmp reveal
 .endproc
 
-; once the first 3 quests are done, the better build spots are on the camp
+; the shelter's door once it is built; once the first 3 quests are done,
+; the better build spots are on the camp
 .proc reveal
+    lda scr
+    cmp #BUILD_SCR
+    bne spots
+    lda quests
+    and #Q_SHELTER
+    beq spots
+    lda map + SHELTER_DOOR
+    cmp #T_DOOR
+    beq spots
+    lda #T_DOOR
+    ldx state
+    cpx #ST_PLAY
+    beq :+
+    sta map + SHELTER_DOOR
+    jmp spots
+:   ldx #SHELTER_DOOR
+    jsr set_cell
+spots:
     lda quests
     and #Q_FIRST3
     cmp #Q_FIRST3
@@ -348,60 +374,3 @@ str_q3: .byte "BETTER SHELTER", 0
 str_q4: .byte "BETTER WEAPON", 0
 str_q5: .byte "BETTER CAR", 0
 
-; the better car takes you (both) to the far end of the dump
-.proc drive_far
-    lda #FAR_SCR
-    jsr rom_map         ; arrive under the parked car
-    ldy #0
-:   lda (ptr),y
-    cmp #T_CARPARK
-    beq :+
-    iny
-    cpy #MAP_W * MAP_H
-    bne :-
-    ldy #0
-:   tya
-    asl a
-    asl a
-    asl a
-    asl a
-    sta px
-    tya
-    and #$F0
-    clc
-    adc #MAP_TOP + 16 - 4
-    sta py
-    lda #FAR_SCR
-    jmp drive_to
-.endproc
-
-; the parked car takes you back to the camp
-.proc drive_home
-    lda #START_X
-    sta px
-    lda #START_Y
-    sta py
-    lda #BUILD_SCR
-.endproc
-; (falls through)
-.proc drive_to
-    sta scr
-    lda #DIR_DOWN
-    sta pdir
-    lda #0
-    sta swing_t
-    sta hb_x1
-    jsr place_other
-    lda #0
-    sta p2_save + (swing_t - px)
-    sta p2_save + (hb_x1 - px)
-    jsr hud_row1
-    jsr hud_row3
-    jsr enter_world
-    lda #1
-    sta moved
-    jsr sayi
-    .byte "VROOM! THE JUNK CAR RUNS!", 0
-    sec
-    rts
-.endproc

@@ -17,7 +17,7 @@ W, H = 16, 13
 TOP = 2                  # screen metatile row of map row 0
 
 # letter: (name, picture in art.py, flags)
-SOLID, TOXIC, MOULD, SHOP, BED, CAR = 1, 2, 4, 8, 16, 32
+SOLID, TOXIC, MOULD, SHOP, BED, DOOR, ROUGH = 1, 2, 4, 8, 16, 32, 128
 TERRAIN = [
     ('.', 'GROUND', 'ground', 0),
     (',', 'GRAVEL', 'gravel', 0),
@@ -32,7 +32,9 @@ TERRAIN = [
     ('S', 'SHOP_L', 'shop_l', SOLID | SHOP),
     ('s', 'SHOP_R', 'shop_r', SOLID | SHOP),
     ('Z', 'BED', 'mattress', BED),
-    ('C', 'CARPARK', 'carpark', SOLID | CAR),
+    ('^', 'DOOR', 'door', DOOR),
+    ('=', 'LOOSE', 'junkpile', SOLID),
+    ('&', 'RUBBLE', 'rubble', SOLID | ROUGH),
 ]
 ACTORS = {'R': 'RAT', 'G': 'GULL', 'E': 'EXCAVATOR', 'H': 'SHRIMP', 'A': 'ALIEN', 'T': 'TRAMP'}
 ACTOR_IDS = ['RAT', 'GULL', 'EXCAVATOR', 'SHRIMP', 'ALIEN', 'TRAMP']
@@ -153,6 +155,19 @@ def make_inc(path):
         out.append('scr_name_%d: .byte "%s", 0' % (si, s['name']))
     if not start:
         die('put an @ where the game starts')
+    names = [sc['name'] for sc in screens]
+    if config.SHELTER_SCREEN not in names:
+        die('SHELTER_SCREEN %r is not a screen' % config.SHELTER_SCREEN)
+    si = names.index(config.SHELTER_SCREEN)
+    rows = ''.join(screens[si]['rows'])
+    if rows.count('^') != 1:
+        die('%s needs one door (^)' % config.SHELTER_SCREEN)
+    consts.append('SHELTER_SCR = %d' % si)
+    d = rows.index('^')
+    if d < W * 2:
+        die('the door of %s must not be on its top rows' % config.SHELTER_SCREEN)
+    consts.append('SHELTER_IN_X = %d' % (d % W * 16))
+    consts.append('SHELTER_IN_Y = %d' % ((d // W - 1 + TOP) * 16 - 4))
     n = len(screens)
     for lbl, fmt in (('scr_map', 'scr_map_%d'), ('scr_act', 'scr_act_%d'), ('scr_name', 'scr_name_%d')):
         out.append('%s_lo: .lobytes %s' % (lbl, ','.join(fmt % i for i in range(n))))

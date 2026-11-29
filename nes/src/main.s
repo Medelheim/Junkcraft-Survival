@@ -55,8 +55,9 @@ F_TOXIC = 2
 F_MOULD = 4
 F_SHOP  = 8
 F_BED   = 16
-F_CAR   = 32
+F_DOOR  = 32
 F_SOCK  = 64
+F_ROUGH = 128
 
 MAP_W    = 16
 MAP_H    = 13
@@ -149,6 +150,14 @@ coins:      .res 1      ; 0-255
 memories:   .res 1
 quests:     .res 1      ; Q_* bits: the quests done
 shovel:     .res 1      ; 1 = the team has a shovel
+driving:    .res 1      ; 1 = in the car (the driver is drv_p; the other rides)
+drv_p:      .res 1
+car_away:   .res 1      ; 1 = the car is not on its build spots at the camp
+car_scr:    .res 1      ; where it is parked (car_away, not driving)
+car_x:      .res 1
+car_y:      .res 1
+map_scr:    .res 1      ; the screen whose cells are in map
+sh_saved:   .res 1      ; 1 = sh_map holds the inside of the shelter
 photos:     .res 1      ; the photos found (bit = photo_scr index; last = the digger's)
 tramp_i:    .res 1
 msg_t:      .res 1
@@ -714,6 +723,7 @@ done:
 
 .include "world.s"
 .include "build.s"
+.include "car.s"
 .include "player.s"
 .include "actors.s"
 .include "hud.s"

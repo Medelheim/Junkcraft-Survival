@@ -129,6 +129,8 @@ arrow2: .byte ' ', '>'
 .endproc
 
 .proc wake_at_camp
+    lda #0
+    sta driving
     lda #START_SCREEN
     sta scr
     lda #START_X

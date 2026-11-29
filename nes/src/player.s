@@ -31,6 +31,9 @@ ex_i:    .res 1
     sta photos
     sta tramp_i
     sta cur_p
+    sta driving
+    sta car_away
+    sta sh_saved
     lda #$FF            ; the build sites are empty
     ldx #31
 :   sta sock_item,x
@@ -42,6 +45,8 @@ ex_i:    .res 1
     sta both_fn+1
     jsr for_both
     jsr new_junk
+    lda #$FF
+    sta map_scr
     lda #START_SCREEN
     sta scr
     lda #START_X
@@ -219,7 +224,14 @@ done:
 ; one player's frame: eat, act, walk, timers, slime, the swing.
 ; Out cold: only the timers.
 .proc player_turn
-    lda ko
+    lda driving
+    beq :++
+    lda cur_p           ; in the car: the driver drives, the other rides
+    cmp drv_p
+    beq :+
+    rts
+:   jmp car_turn
+:   lda ko
     beq :+
     jmp timers
 :   lda pad_new
@@ -244,6 +256,9 @@ done:
     jsr hazards
     lda state           ; passed out in the slime
     cmp #ST_PLAY
+    bne done
+    jsr door_check
+    lda moved
     bne done
     jmp swing_box
 done:
@@ -503,6 +518,7 @@ blocked:
     jsr feet_free
     pla
     bcs no
+go:                     ; (A = the screen, ex_x, ex_y: the car and doors come in here)
     sta scr
     lda ex_x
     sta px
@@ -804,7 +820,10 @@ full:
     jsr use_cell
     bcc :+
     rts
-:   lda px              ; nothing there. The tramp, if he is close
+:   jsr car_near        ; nothing there. The parked car?
+    bcc :+
+    jmp get_in
+:   lda px              ; the tramp, if he is close
     sta tgt_x
     lda py
     sta tgt_y
@@ -892,12 +911,7 @@ look_y: .byte 22, 2, 12, 12
     jsr enter_bed
     sec
     rts
-:   tya
-    and #F_CAR
-    beq no
-    jsr drive_home
-    sec
-    rts
+:
 no:
     clc
     rts

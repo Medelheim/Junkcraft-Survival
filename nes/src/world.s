@@ -30,7 +30,13 @@ spot:
     stx tmp+6           ; a build spot: the piece in it, or the empty spot
     and #$7F
     tax
-    lda sock_item,x
+    lda sock_build,x    ; (the car's spots while the car is out: ground)
+    and car_away
+    beq :+
+    lda terrain_mt + T_GROUND
+    ldx tmp+6
+    rts
+:   lda sock_item,x
     cmp #$FF
     beq :+
     tax
@@ -62,7 +68,16 @@ item:
 :   lda #F_SOLID
     rts
 spot:
+    stx tmp+6
+    and #$7F
+    tax
+    lda sock_build,x
+    ldx tmp+6
+    and car_away
+    bne :+
     lda #F_SOCK
+    rts
+:   lda #0
     rts
 .endproc
 
@@ -85,12 +100,18 @@ yes:
     rts
 .endproc
 
-; the build spots on the camp screen (the better ones once they are open)
+; the build spots on the camp screen (the better ones once they are open),
+; and the shelter's door once it is built
 .proc place_socks
     lda scr
     cmp #BUILD_SCR
     bne done
-    ldx #0
+    lda quests
+    and #Q_SHELTER
+    beq :+
+    lda #T_DOOR
+    sta map + SHELTER_DOOR
+:   ldx #0
 :   lda sock_tier,x
     beq show
     lda quests
@@ -162,6 +183,13 @@ out:
 
 ; is pixel X, Y of screen A blocked? (for walking into a screen) carry set = yes
 .proc rom_solid
+    jsr rom_flags
+    lsr a
+    rts
+.endproc
+
+; A = the terrain flags at pixel X, Y of screen A (from ROM); X, Y kept
+.proc rom_flags
     stx tmp+4
     sty tmp+5
     jsr rom_map
@@ -181,14 +209,27 @@ out:
     jsr cell_flags
     ldx tmp+4
     ldy tmp+5
-    lsr a
     rts
 .endproc
 
 ; ---------------------------------------------------------------- loading
 
-; go to screen scr: its cells, its junk, its others, then draw it
+; go to screen scr: its cells, its junk, its others, then draw it. The
+; inside of the shelter is kept as it was left (sh_map).
 .proc load_screen
+    lda map_scr         ; leaving the shelter: keep it
+    cmp #SHELTER_SCR
+    bne :++
+    ldx #MAP_W * MAP_H - 1
+:   lda map,x
+    sta sh_map,x
+    dex
+    cpx #$FF
+    bne :-
+    lda #1
+    sta sh_saved
+:   lda scr
+    sta map_scr
     lda scr
     jsr rom_map
     lda #0
@@ -246,12 +287,47 @@ store:
 :   iny
     cpy #MAP_W * MAP_H
     bne loop
+    jsr shelter_cells
     jsr place_socks
     jsr spawn_actors
     jmp draw_screen
 .endproc
 
 bit_mask: .byte $01, $02, $04, $08, $10, $20, $40, $80
+
+; the shelter: as you left it; the loose junk wall gone once it is better
+.proc shelter_cells
+    lda scr
+    cmp #SHELTER_SCR
+    bne done
+    lda sh_saved
+    beq loose
+    ldx #MAP_W * MAP_H - 1
+:   lda sh_map,x
+    sta map,x
+    dex
+    cpx #$FF
+    bne :-
+loose:
+    lda quests
+    and #Q_BSHELTER
+    beq done
+    ldx #MAP_W * MAP_H - 1
+:   lda map,x
+    cmp #T_LOOSE
+    bne :+
+    lda #T_GROUND
+    sta map,x
+:   dex
+    cpx #$FF
+    bne :--
+done:
+    rts
+.endproc
+
+.segment "BSS"
+sh_map: .res MAP_W * MAP_H
+.segment "CODE"
 
 ; draw the screen from map (the actors and junk stay as they are)
 .proc draw_screen

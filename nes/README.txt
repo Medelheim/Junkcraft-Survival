@@ -1,4 +1,4 @@
-JUNKYARD SURVIVAL - NES prototype 0.3
+JUNKYARD SURVIVAL - NES prototype 0.4
 =====================================
 
 A first sketch of Junkyard Survival (the Swedish working title is
@@ -28,16 +28,18 @@ config.py    hearts, walking speeds, fuel use, chicken, how much junk you
              (ITEMS: name, shapes, coins, letter in world.txt, picture);
              the RECIPES of the tarp; what is hidden in BIN_BAG and
              DIG_SPOT; the BUILDS (where the shelter and the car stand at
-             the camp, and which shape each spot takes) and BETTER_GRADE;
+             the camp, which shape each spot takes, the shelter's door)
+             and BETTER_GRADE; CAR_SPEED and CAR_SPEED_BETTER;
              THROW_FRAMES; HEAVY_LOAD and HEAVY_SLOW; the shop (chicken
              price, the customers' mood, their names); the night (hours,
              hours per bucket of chicken); colours; all the texts (title,
              intro, the five memories, passing out, the ending, the
              tramp's tips); the sound effects and placeholder music;
              KO_SECONDS (2 players); WEB_PAGE (the texts on the web page).
-world.txt    the seven screens of the dump, drawn with letters (the key is
+world.txt    the eight screens of the dump, drawn with letters (the key is
              at the top of the file): walls, slime, mould, the shop, the
-             mattress, the parked car, where junk, bin bags, dig spots,
+             mattress, the shelter's inside and door, loose junk, rubble,
+             where junk, bin bags, dig spots,
              barricades and photos lie and where the others start.
 tools/art.py all graphics as pixel-art text: ground, walls and junk (16x16
              metatiles), sprites, the font. Digits 0-3 are palette colours.
@@ -52,9 +54,9 @@ On the title, Up/Down picks 1 PLAYER or 2 PLAYERS, START begins.
 D-pad    walk (real time)
 A        pick up the junk under you or in front of you, open a bin bag,
          dig a dirt mound (with the shovel), put junk in a build spot,
-         trade at the shop counter, lie down on the mattress, drive the
-         parked car, talk to the tramp; otherwise hit (a punch, or your
-         weapon)
+         get in the finished car, trade at the shop counter, lie down on
+         the mattress, talk to the tramp; otherwise hit (a punch, or
+         your weapon). In the car: A gets out.
 B        throw the newest thing you carry the way you face
 SELECT   roll out the tarp: crafting (SELECT there eats chicken)
 START    the quests page (memories found, quests done)
@@ -123,8 +125,20 @@ Design rule: every mechanic must be more fun than tedious. No "find the
 - The shelter decides the morning: without one, half your hearts come
   back; with one, all of them; the better shelter also fills the tank and
   makes you GREASY.
-- The better car drives: A on one of its spots takes you to THE FAR END
-  (a screen you can't walk to). A on the parked car there drives home.
+- The finished shelter gets a door: walk into it and you are inside (THE
+  SHELTER). It has a mattress, and junk you leave in it (throw it on the
+  floor) stays there, night after night: the garbage truck doesn't take
+  it. The better shelter is bigger (the loose junk wall = is gone). Walk
+  into the door inside to go out.
+- The finished car drives: A on one of its spots gets you in. You are the
+  car then, drawn from its parts (the wheels in the corners of its build
+  grid, the body in the middle), with your rabbit in it; in 2 players the
+  other rides along. It is faster than walking (CAR_SPEED), slime and
+  enemies can't hurt you in it, and it knocks the others over. A gets
+  out: next to its spots at the camp it goes back on them (so you can put
+  better pieces in), anywhere else it stays parked; A next to it gets you
+  in again. Only the better car drives over rubble (&), the way from the
+  ALIEN DEN to THE FAR END (CAR_SPEED_BETTER).
 - No starvation clock: chicken is fuel. The fuel bar runs down as you
   walk; empty, you are slow and hit weakly ("TIRED"), but you don't die.
   A bucket fills the bar and makes you fast for a while ("GREASY").
@@ -142,8 +156,8 @@ Design rule: every mechanic must be more fun than tedious. No "find the
 The world (walk off an edge to the next; THE FAR END only by car):
 
     JUNK HILLS   THE CAMP     GULL CLIFFS
-    TOXIC POND   DIGGER PIT   ALIEN DEN
-                                            THE FAR END
+    TOXIC POND   DIGGER PIT   ALIEN DEN  & THE FAR END
+    (THE SHELTER: through its door at the camp)
 
 The others:
     RAT        runs at you when you are close, bites, backs off
@@ -203,7 +217,8 @@ world.txt          the screens of the dump
 src/main.s         iNES header, start-up, NMI and its write buffer, input,
                    text pages, the main loop
 src/world.s        loading and drawing screens, cells, collision
-src/build.s        the build spots at the camp, the quests, driving
+src/build.s        the build spots at the camp, the quests
+src/car.s          driving the car, parking, the shelter's door
 src/player.s       walking, edges, fuel, chicken, hearts, slime, A,
                    bags and digging, throwing
 src/actors.s       the others' behaviour, flying junk, hitting and

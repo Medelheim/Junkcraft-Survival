@@ -150,7 +150,13 @@ done:
     beq no
     cmp #A_POOF
     bcs no              ; smoke and flying junk
-    jsr hit_by_swing
+    ldy driving         ; in the car: it knocks them over
+    beq :+
+    lda cur_p
+    cmp drv_p
+    bne no
+    jmp ram
+:   jsr hit_by_swing
     ldx act_i
     lda a_type,x
     beq no
@@ -159,6 +165,91 @@ done:
     jmp touch_player
 no:
     rts
+.endproc
+
+; the car (driven by the player in px...) runs into actor X
+.proc ram
+    lda a_type,x
+    cmp #A_TRAMP
+    beq out
+    lda a_flash,x
+    beq :+
+out:
+    rts
+:
+    jsr body_box
+    lda px
+    clc
+    adc #CAR_L
+    sta cb_x0
+    adc #CAR_R - CAR_L
+    sta cb_x1
+    lda py
+    clc
+    adc #CAR_T
+    sta cb_y0
+    adc #CAR_B - CAR_T
+    sta cb_y1
+    jsr overlap
+    bcc out
+    lda #SFX_HIT
+    jsr sfx
+    lda #20
+    sta a_flash,x
+    lda #0
+    sta a_t,x
+    dec a_hp,x
+    beq dead
+    lda #0              ; away from the middle of the car
+    sta a_dx,x
+    sta a_dy,x
+    lda px
+    clc
+    adc #8
+    cmp a_x,x
+    beq :++
+    bcc :+
+    dec a_dx,x
+    bne :++
+:   inc a_dx,x
+:   lda py
+    clc
+    adc #8
+    cmp a_y,x
+    beq :++
+    bcc :+
+    dec a_dy,x
+    bne :++
+:   inc a_dy,x
+:   lda #10
+    sta tmp+3
+:   lda a_x,x
+    clc
+    adc a_dx,x
+    sta nx
+    lda a_y,x
+    clc
+    adc a_dy,x
+    sta ny
+    jsr try_step
+    bcs no
+    dec tmp+3
+    bne :-
+no:
+    rts
+dead:
+    lda a_type,x
+    cmp #A_EXCAVATOR
+    bne :+
+    jsr drop_motor
+:   lda #A_POOF
+    sta a_type,x
+    lda #16
+    sta a_t,x
+    lda #0
+    sta a_hop,x
+    lda #SFX_KILL
+    jmp sfx
 .endproc
 
 ; each AI routine ends with jmp ai_done
@@ -1225,6 +1316,19 @@ peck:
     jsr draw_blink
     jsr swap_players
 others_first:
+    lda car_away        ; the parked car
+    beq :+
+    lda driving
+    bne :+
+    lda car_scr
+    cmp scr
+    bne :+
+    lda car_x
+    sta tmp
+    lda car_y
+    sta tmp+1
+    jsr draw_car
+:
     lda nmi_count       ; the others in turn first, so crowds flicker
     and #1
     sta first
@@ -1248,6 +1352,35 @@ loop:
 
 ; the player, blinking after a hit
 .proc draw_blink
+    lda driving
+    beq walk
+    lda cur_p           ; in the car: the driver in it, the other hidden
+    cmp drv_p
+    bne :+
+    lda px
+    pha
+    lda py
+    pha
+    clc
+    adc #2
+    sta py
+    lda px
+    clc
+    adc #8
+    sta px
+    lda #0
+    sta pdir
+    sta pmoving
+    jsr draw_player
+    pla
+    sta py
+    sta tmp+1
+    pla
+    sta px
+    sta tmp
+    jmp draw_car
+:   rts
+walk:
     lda hurt_t
     and #4
     bne :+
@@ -1829,7 +1962,11 @@ got:
 spot:
     and #$7F
     tax
-    ldy sock_item,x
+    lda sock_build,x    ; the car is out
+    and car_away
+    beq :+
+    rts
+:   ldy sock_item,x
     lda #0
     cpy #$FF
     beq :+
