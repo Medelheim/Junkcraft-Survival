@@ -1,0 +1,15 @@
+{
+  "id": "junkyard-survival",
+  "title": "JUNKYARD SURVIVAL",
+  "tagline": "Junk-crafting survival on the dump · NES prototype 0.2",
+  "players": "1-2 (co-op)",
+  "about": [
+    "You wake up on a garbage dump in a pink rabbit costume and remember nothing. Pick up junk, lay it out on the tarp and make things from their shapes, sell them to the alien customers in the junk shop, and build a car one part a night.",
+    "Two players: choose 2 PLAYERS on the title. Player 2 is the grey rabbit on the second pad (or the I J K L keys), or a friend online.",
+    "A mechanics sketch for a 3D PC game. Swedish working title: Skrot-Nisse Begins."
+  ],
+  "accent": "#d9447a",
+  "online": true,
+  "twoPlayerKeys": true,
+  "rom": "game.nes"
+}

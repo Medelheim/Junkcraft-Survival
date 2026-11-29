@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Title, ROM and texts come from game.json; these tags are what link previews show. -->
+<title>JUNKYARD SURVIVAL</title>
+<!-- Online play: the relay server address, e.g. wss://cartology-relay.you.workers.dev (one relay serves every game) -->
+<meta name="nes-relay" content="">
+<meta name="description" content="Junk-crafting survival on the dump · NES prototype 0.2">
+<meta property="og:title" content="JUNKYARD SURVIVAL">
+<meta property="og:description" content="Junk-crafting survival on the dump · NES prototype 0.2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #111114;
+    --panel: #1d1d22;
+    --line: #34343c;
+    --text: #ececf0;
+    --dim: #9a9aa6;
+    --shell: #c9c6c0;
+    --shell-dark: #8f8c87;
+    --red: #c62a1e;
+    --warm: #ffd800;
+    --green: #2e9a2e;
+    --blue: #1e3ed0;
+    --key: #2a2a31;
+    --key-down: #c62a1e;
+    --accent: #c62a1e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    padding: 12px 16px 48px;
+  }
+  main { max-width: 800px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .pixel { font-family: "Press Start 2P", ui-monospace, monospace; letter-spacing: .02em; }
+
+  #tv {
+    position: relative; width: 100%;
+    background: #000; border: 4px solid var(--shell);
+    box-shadow: 0 0 0 4px var(--shell-dark), 8px 8px 0 4px #000;
+  }
+  /* desktop full screen: just the TV, letterboxed at the NES's 256:240 */
+  #tv:fullscreen { border: 0; box-shadow: none; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; background: #000; }
+  #tv:fullscreen canvas { width: min(100vw, calc(100vh * 256 / 240)); height: auto; }
+  #tv:-webkit-full-screen { border: 0; box-shadow: none; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; background: #000; }
+  #tv:-webkit-full-screen canvas { width: min(100vw, calc(100vh * 256 / 240)); height: auto; }
+
+  /* phone/tablet full screen: whole page, text hidden, screen + controls fill the view */
+  body.playmode { padding-block: 8px; min-height: 100dvh; overflow: hidden; }
+  body.playmode main { max-width: none; min-height: calc(100dvh - 16px); justify-content: space-between; gap: 10px; }
+  body.playmode header, body.playmode .cards, body.playmode .console > :not(#full):not(#reset) { display: none !important; }
+  body.playmode #tv { width: min(100%, calc((100dvh - 330px) * 256 / 240)); align-self: center; box-shadow: none; }
+  @media (orientation: landscape) {
+    body.playmode main { display: grid; grid-template-columns: 1fr auto 1fr; grid-template-rows: auto 1fr auto; align-items: center; }
+    body.playmode main { height: calc(100dvh - 16px); min-height: 0; }
+    body.playmode #tv { grid-column: 2; grid-row: 1 / 4; width: auto; height: calc(100dvh - 32px); max-height: 100%; aspect-ratio: 256 / 240; }
+    body.playmode #tv canvas { height: 100%; width: auto; }
+    body.playmode .console { grid-column: 3; grid-row: 1; }
+    body.playmode .pad:not(.ss) { display: contents; }
+    body.playmode .dpad { grid-column: 1; grid-row: 2; justify-self: center; }
+    body.playmode .ab { grid-column: 3; grid-row: 2; justify-self: center; }
+    body.playmode .ss { grid-column: 1; grid-row: 3; gap: 8px; }
+  }
+
+  .remap table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  .remap th, .remap td { padding: 3px 4px; text-align: left; }
+  .remap thead th { color: var(--dim); font-weight: 500; font-size: 12px; }
+  .remap tbody th { font-weight: 600; width: 64px; }
+  .chip {
+    font: 12px ui-monospace, monospace; color: var(--text); background: var(--key);
+    border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; width: 100%; min-width: 64px;
+    cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .chip:hover { border-color: var(--dim); }
+  .chip:focus-visible, .console button:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+  .chip.listening { background: var(--warm); color: #000; border-color: var(--warm); }
+  .remap .row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin-top: 8px; }
+  .remap .linkbtn { font: inherit; font-size: 13px; color: var(--text); background: var(--key); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  .tablewrap { overflow-x: auto; }
+  .net p { margin: 6px 0; }
+  .net textarea {
+    width: 100%; font: 12px/1.4 ui-monospace, monospace; color: var(--text); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; resize: vertical; word-break: break-all;
+  }
+  .net textarea:focus-visible, .net .linkbtn:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+  .net input { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; min-height: 36px; }
+  .net input:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+  .netfield { display: flex; align-items: center; gap: 8px; margin: 8px 0 2px; flex-wrap: wrap; }
+  .netfield input { width: 12em; }
+  .codein { width: 7.5em; text-transform: uppercase; font-size: 14px; letter-spacing: .15em; }
+  .roomcode { font-size: 18px; color: var(--warm); letter-spacing: .15em; margin: 0 6px; vertical-align: middle; }
+  .roster { list-style: none; padding: 0; margin: 8px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+  .roster li { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-size: 13px; }
+  .roster li b { color: var(--warm); margin-right: 6px; }
+  .roster li.me { border-color: var(--warm); }
+  .roster li.empty { color: var(--dim); border-style: dashed; }
+  .roster li small { display: block; color: var(--dim); }
+  .netrow { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; }
+  .linkbtn { font: inherit; font-size: 13px; color: var(--text); background: var(--key); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; cursor: pointer; min-height: 36px; }
+  .linkbtn:hover { border-color: var(--dim); }
+  .linkbtn.primary { background: var(--red); border-color: var(--red); font-weight: 600; }
+  .warn { color: var(--warm); }
+  #net-msg:empty, #net2-msg:empty { display: none; }
+  body.playmode #net, body.playmode #net2 { display: none !important; }
+  canvas { display: block; width: 100%; aspect-ratio: 256 / 240; image-rendering: pixelated; image-rendering: crisp-edges; }
+  #status, #toast {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--warm); font-size: 14px; pointer-events: none;
+  }
+  #toast { inset: auto 0 12px 0; }
+  #toast span { background: rgba(0,0,0,.75); padding: 6px 10px; }
+  [hidden] { display: none !important; }
+
+  .console { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .console button, .console a {
+    font: inherit; font-size: 13px; color: var(--text); text-decoration: none;
+    background: var(--key); border: 1px solid var(--line); border-radius: 6px;
+    padding: 8px 14px; cursor: pointer; min-height: 40px; display: inline-flex; align-items: center;
+  }
+  .console button:hover, .console a:hover { border-color: var(--dim); }
+  .console .reset { background: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+  .pad { display: flex; justify-content: space-between; align-items: center; gap: 16px; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(3, 56px); gap: 4px; }
+  .pad button {
+    font: inherit; color: var(--text); background: var(--key); border: 1px solid var(--line);
+    border-radius: 8px; touch-action: none; -webkit-tap-highlight-color: transparent;
+  }
+  .pad button.down { background: var(--key-down); border-color: var(--key-down); }
+  .ab { display: flex; gap: 14px; align-items: center; }
+  .ab button { width: 68px; height: 68px; border-radius: 50%; font-weight: 700; font-size: 20px; color: #fff; background: #8e1d14; border-color: #8e1d14; }
+  .ab button[data-btn="B"] { margin-top: 36px; }
+  .ss { display: flex; justify-content: center; gap: 16px; }
+  .ss button { font-size: 12px; padding: 8px 16px; border-radius: 999px; letter-spacing: .08em; }
+
+  header h1 { margin: 0; font-size: 28px; line-height: 1.2; }
+  header p { margin: 4px 0 0; color: var(--dim); }
+  .stripes { display: flex; height: 6px; margin-top: 10px; max-width: 220px; }
+  .stripes i { flex: 1; } .stripes i:nth-child(1) { background: var(--warm); }
+  .stripes i:nth-child(2) { background: var(--red); } .stripes i:nth-child(3) { background: var(--green); }
+  .stripes i:nth-child(4) { background: var(--blue); }
+
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+  .card h2 { margin: 0 0 8px; font-size: 16px; }
+  .card p { margin: 4px 0; }
+  kbd { font: 12px ui-monospace, monospace; background: var(--key); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
+  .dim { color: var(--dim); }
+
+  @media (max-width: 640px) {
+    .cards { grid-template-columns: 1fr; }
+    .dpad { grid-template-columns: repeat(3, 50px); grid-template-rows: repeat(3, 50px); }
+    .ab button { width: 62px; height: 62px; }
+  }
+  @media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+    .pad, .ss { display: none; } /* keyboard or gamepad on desktop */
+  }
+  @media (hover: none), (pointer: coarse) {
+    .remap { display: none; } /* remapping is for keyboards and controllers */
+  }
+</style>
+</head>
+<body>
+<main>
+  <div id="tv">
+    <canvas id="screen" width="256" height="240" aria-label="NES screen"></canvas>
+    <div id="status" class="pixel">Loading…</div>
+    <div id="toast" hidden></div>
+  </div>
+
+  <div class="console">
+    <button id="reset" class="reset" title="The console's Reset button (R)">Reset</button>
+    <button id="power" title="Turn the console off and on. Saves stay.">Power</button>
+    <button id="mute" aria-pressed="false">Sound on</button>
+    <button id="full">Full screen</button>
+    <button id="net-toggle" title="Play together on other computers">Play online</button>
+    <button id="export" title="Download this browser's save as a .sav for Mesen or an Everdrive">Save file ↓</button>
+    <button id="import" title="Load a .sav file into this browser">Load save ↑</button>
+    <input id="savefile" type="file" accept=".sav,application/octet-stream" hidden>
+  </div>
+
+  <section id="net" class="card net" aria-labelledby="net-title" hidden>
+    <h2 id="net-title">Play online · up to 4 players</h2>
+    <div id="net-start">
+      <p>One of you makes a room and is player 1. Friends join with the room's 4-letter code and get controllers 2, 3 and 4.</p>
+      <p class="dim">Starting restarts the console for everyone. With a battery save, the host's save is used and yours comes back when you leave.</p>
+      <label class="netfield">Your name <input id="net-name" maxlength="12" autocomplete="nickname" spellcheck="false" placeholder="Player"></label>
+      <div class="netrow">
+        <button type="button" class="linkbtn primary" id="net-hostbtn">Make a room</button>
+      </div>
+      <div class="netrow">
+        <input id="net-code" class="codein pixel" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="CODE" aria-label="Room code">
+        <button type="button" class="linkbtn" id="net-joinbtn">Join room</button>
+      </div>
+    </div>
+    <div id="net-room" hidden>
+      <p>Room code <span id="net-roomcode" class="pixel roomcode">····</span> <button type="button" class="linkbtn" id="net-copycode">Copy</button></p>
+      <ol id="net-roster" class="roster"></ol>
+      <p id="net-state">Connecting…</p>
+      <p id="net-desync" class="warn" hidden>The consoles went out of sync. The host can press Restart to line everyone up again.</p>
+      <div class="netrow">
+        <button type="button" class="linkbtn primary" id="net-go" hidden>Start game</button>
+        <button type="button" class="linkbtn" id="net-leave">Leave</button>
+      </div>
+    </div>
+    <p class="dim" id="net-msg" aria-live="polite"></p>
+  </section>
+
+  <section id="net2" class="card net" aria-labelledby="net2-title" hidden>
+    <h2 id="net2-title">2 players online</h2>
+    <div id="net2-start">
+      <p>Play together from two computers. One of you hosts and is player 1; the other joins as player 2 on controller 2.</p>
+      <p class="dim">No server needed: you swap two codes and the browsers connect directly. Joining restarts the console on both sides. With a battery save, the host's save is used and the guest's own save is left untouched.</p>
+      <div class="netrow">
+        <button type="button" class="linkbtn primary" id="net2-hostbtn">Host a game</button>
+        <button type="button" class="linkbtn" id="net2-joinbtn">Join with a code</button>
+      </div>
+    </div>
+    <div id="net2-host" hidden>
+      <p><b>1.</b> Send this <span id="net2-invite-what">invite link</span> to your friend (chat, email, anything). They paste it under “Join with a code”, or just open it if it’s a link.</p>
+      <textarea id="net2-invite" readonly rows="3" spellcheck="false"></textarea>
+      <div class="netrow"><button type="button" class="linkbtn" id="net2-copyinvite">Copy invite</button></div>
+      <p><b>2.</b> They open it and send you a reply code. Paste it here:</p>
+      <textarea id="net2-reply-in" rows="3" spellcheck="false" placeholder="CART1R…"></textarea>
+      <div class="netrow">
+        <button type="button" class="linkbtn primary" id="net2-connect">Connect</button>
+        <button type="button" class="linkbtn" id="net2-cancel1">Cancel</button>
+      </div>
+    </div>
+    <div id="net2-join" hidden>
+      <p><b>1.</b> Paste the invite from the host (or just open their link):</p>
+      <textarea id="net2-invite-in" rows="3" spellcheck="false" placeholder="https://…#join=CART1I… or CART1I…"></textarea>
+      <div class="netrow">
+        <button type="button" class="linkbtn primary" id="net2-makereply">Make reply code</button>
+        <button type="button" class="linkbtn" id="net2-cancel2">Cancel</button>
+      </div>
+      <div id="net2-reply-step" hidden>
+        <p><b>2.</b> Send this reply code back to the host:</p>
+        <textarea id="net2-reply" readonly rows="3" spellcheck="false"></textarea>
+        <div class="netrow"><button type="button" class="linkbtn" id="net2-copyreply">Copy reply</button></div>
+      </div>
+    </div>
+    <div id="net2-live" hidden>
+      <p id="net2-state">Connected.</p>
+      <p id="net2-desync" class="warn" hidden>The two consoles went out of sync. The host can press Restart both to line them up again.</p>
+      <div class="netrow">
+        <button type="button" class="linkbtn" id="net2-restart" hidden>Restart both</button>
+        <button type="button" class="linkbtn" id="net2-leave">Leave</button>
+      </div>
+    </div>
+    <p class="dim" id="net2-msg" aria-live="polite"></p>
+  </section>
+  <div class="pad">
+    <div class="dpad">
+      <span></span><button data-btn="UP" aria-label="Up">▲</button><span></span>
+      <button data-btn="LEFT" aria-label="Left">◀</button><span></span><button data-btn="RIGHT" aria-label="Right">▶</button>
+      <span></span><button data-btn="DOWN" aria-label="Down">▼</button><span></span>
+    </div>
+    <div class="ab">
+      <button data-btn="B" aria-label="B">B</button>
+      <button data-btn="A" aria-label="A">A</button>
+    </div>
+  </div>
+  <div class="pad ss">
+    <button data-btn="SELECT">SELECT</button>
+    <button data-btn="START">START</button>
+  </div>
+
+  <header>
+    <h1 class="pixel" data-game="title">NES game</h1>
+    <p data-game="tagline" hidden></p>
+    <p data-game="players" class="dim" hidden></p>
+    <div class="stripes"><i></i><i></i><i></i><i></i></div>
+  </header>
+
+  <section class="cards">
+    <div class="card">
+      <h2>Controls</h2>
+      <p><kbd>Arrows</kbd> / <kbd>WASD</kbd> D-pad</p>
+      <p><kbd>X</kbd> A · <kbd>Z</kbd> B</p>
+      <p><kbd>Enter</kbd> Start · <kbd>Shift</kbd> Select</p>
+      <p><kbd>R</kbd> Reset</p>
+      <p class="dim">These are the defaults. Change them below. A USB or Bluetooth gamepad works too. On phones, use the buttons under the screen.</p>
+      <div id="p2keys">
+        <h2 style="margin-top:12px">Player 2</h2>
+        <p>A second gamepad, or <kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd> D-pad, <kbd>.</kbd> A · <kbd>,</kbd> B, <kbd>O</kbd> Start · <kbd>U</kbd> Select</p>
+      </div>
+    </div>
+    <div class="card" id="about-card" hidden>
+      <h2>About the game</h2>
+      <div id="about"></div>
+      <p class="dim" data-battery hidden>Your save lives in this browser. Use “Save file” to take it to Mesen or an Everdrive, and “Load save” to bring one back.</p>
+    </div>
+  </section>
+
+  <section class="card remap" aria-labelledby="remap-title">
+    <h2 id="remap-title">Change controls</h2>
+    <p class="dim" id="bindhint">Click a box, then press the key or button you want.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th scope="col">NES</th><th scope="col">Key</th><th scope="col">Key 2</th><th scope="col">Controller</th><th scope="col">Controller (alt)</th></tr></thead>
+        <tbody id="bindrows"></tbody>
+      </table>
+    </div>
+    <div class="row">
+      <span class="dim" id="padname"></span>
+      <button type="button" class="linkbtn" id="bindreset">Restore defaults</button>
+    </div>
+    <p class="dim">Saved in this browser.</p>
+  </section>
+</main>
+<script src="jsnes.min.js"></script>
+<script type="module" src="player.js"></script>
+</body>
+</html>
